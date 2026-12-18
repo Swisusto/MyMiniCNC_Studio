@@ -1,6 +1,6 @@
 # MyMiniCNC Studio · Windows · Beta 0.1
 
-[Download ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/latest/download/MyMiniCNC-Studio.zip) · [Build your CNC](https://myminicnc.it/index-en.php)
+[Download ZIP](https://raw.githubusercontent.com/Swisusto/MyMiniCNC_Studio/main/download/MyMiniCNC-Studio.zip) · [Build your CNC](https://myminicnc.it/index-en.php)
 
 Extract the complete ZIP and run MyMiniCNC-Studio.exe on Windows 10/11 with Edge, or open index-en.html directly. No installer, account or internet required for CAM. The unsigned launcher opens the local interface in Edge app mode. External website links require internet. Build the launcher with build.cmd on Windows x64 with .NET Framework 4.x.
 
