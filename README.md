@@ -1,15 +1,15 @@
-# MyMiniCNC Studio · Windows · Beta 0.1
+# MyMiniCNC Studio · Windows 0.2.0 beta
 
-[Download ZIP](https://raw.githubusercontent.com/Swisusto/MyMiniCNC_Studio/main/download/MyMiniCNC-Studio.zip) · [Build your CNC](https://myminicnc.it/index-en.php)
+[Download portable ZIP](https://raw.githubusercontent.com/Swisusto/MyMiniCNC_Studio/main/download/MyMiniCNC-Studio-0.2.0.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
-Extract the complete ZIP and run MyMiniCNC-Studio.exe on Windows 10/11 with Edge, or open index-en.html directly. No installer, account or internet required for CAM. The unsigned launcher opens the local interface in Edge app mode. External website links require internet. Build the launcher with build.cmd on Windows x64 with .NET Framework 4.x.
+Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser, installer or account required. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
 
-Engrave text or images, preview simple Gerber copper isolation, calculate feed from RPM, flutes and chip load, and inspect G0/G1 paths step by step. Viewer requires explicit G21 and G90, assumes origin at zero and plots XY only. No arcs, machine connection, collision detection or verification of machining safety. Use independent simulation and a supervised dry run before machining.
+Engrave text and bitmap images in horizontal passes, generate basic PCB isolation from a limited subset of positive metric Gerber files, inspect absolute G21 G90 linear G0/G1 paths, and calculate feed. Use Help & project for instructions.
 
 ## Italiano
 
-Estrai tutto lo ZIP e avvia MyMiniCNC-Studio.exe oppure apri index.html. Conserva insieme tutti i file. Il programma di avvio non è firmato. Usa Edge in modalità app o il browser predefinito. I collegamenti esterni richiedono internet.
+Estrai lo ZIP e apri MyMiniCNC-Studio.exe. Il solo eseguibile funziona offline. Nessun programma di installazione. Eseguibile non firmato. In Aiuto e progetto trovi istruzioni e collegamenti al progetto della fresatrice, venduto separatamente.
 
-Testo e immagini, isolamento di PCB semplici da Gerber, calcolo avanzamento e anteprima XY passo passo. Il visualizzatore richiede G21 e G90 espliciti, assume partenza a zero e mostra G0/G1. Nessun controllo macchina, arco, simulazione di asportazione o verifica collisioni. Verifica sempre file, unità, origine, staffaggi, quote, utensile e parametri in un simulatore indipendente e con prova a vuoto sorvegliata.
+Beta sperimentale. Prova a vuoto predefinita. G54, mandrino manuale indipendente, una sola passata. Gerber limitato, griglia 0,04 mm. Controlla che l’isolamento non unisca piste distinte. Nessuna verifica collisioni, connessione macchina o simulazione 3D. Verifica ogni file con un simulatore indipendente e una prova a vuoto sorvegliata.
 
-MIT · [MyMiniCNC](https://myminicnc.it/)
+Experimental beta. Dry run by default. G54, independent manual spindle, single pass. Limited Gerber at 0.04 mm grid. Check for merged traces. No collision checks, machine connection or 3D simulation. Independently simulate and dry run under supervision before cutting.

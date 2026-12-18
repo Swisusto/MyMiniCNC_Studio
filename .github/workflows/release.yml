@@ -1,4 +1,4 @@
-name: Windows portable
+name: Native Windows
 on:
   push:
     tags: ['v*']
@@ -13,8 +13,7 @@ jobs:
         run: |
           ./build.cmd
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-          Get-ChildItem assets/*.js,viewer.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) {throw 'JS'} }
-          Compress-Archive -Path assets,*.html,studio.css,viewer.js,MyMiniCNC-Studio.exe,LICENSE,README.md -DestinationPath MyMiniCNC-Studio.zip
-          gh release create "${{ github.ref_name }}" MyMiniCNC-Studio.zip --title "MyMiniCNC Studio ${{ github.ref_name }} · Windows beta" --notes "Extract all files. Run MyMiniCNC-Studio.exe or open index.html. Unsigned Windows launcher. Offline CAM and XY preview. Verify all paths before machining."
+          Compress-Archive -Path MyMiniCNC-Studio.exe,LICENSE,README.md -DestinationPath MyMiniCNC-Studio.zip
+          gh release create "$env:GITHUB_REF_NAME" MyMiniCNC-Studio.zip --title "MyMiniCNC Studio $env:GITHUB_REF_NAME · Windows beta" --notes "Native Windows Forms app. Extract and run MyMiniCNC-Studio.exe. Unsigned. Independently simulate and check all paths."
         env:
           GH_TOKEN: ${{ github.token }}
