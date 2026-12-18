@@ -1,0 +1,18 @@
+<!doctype html><html lang="it"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>MyMiniCNC Studio · index</title><link rel=icon href="assets/logo.png"><link rel=stylesheet href="studio.css"><body><nav class="studio"><strong>◈ MYMINICNC　STUDIO <small>0.1</small></strong><a href="index.html">Simulatore</a><a href="toolpath.html">Testo e immagini</a><a href="pcb.html">PCB · Gerber</a><a href="https://myminicnc.it/index.php#progetto" target="_blank" rel="noopener">Costruisci la CNC ↗</a><a href="index-en.html">EN</a></nav><main class="studio-main"><span class=mint>FLUIDNC　/　G0 + G1　/　MM</span><h1>Esplora il percorso utensile</h1><div class=desk><div class=panel><h2>G-code</h2><input id=file type=file accept=".nc,.gcode,.tap,.txt"><textarea id=code rows=8 spellcheck=false>G21 G90 G54
+G0 Z5
+G0 X0 Y0
+G1 Z1 F80
+G1 X80 Y0 F300
+G1 X80 Y40
+G1 X0 Y40
+G1 X0 Y0
+G0 Z5
+G0 X15 Y10
+G1 Z1 F80
+G1 X15 Y30 F300
+G1 X40 Y15
+G1 X65 Y30
+G1 X65 Y10
+G0 Z5
+M5
+M30</textarea><button id=run>Simula percorso</button><hr><h2>Calcola avanzamento</h2><label>RPM<input id=n0 type=number min=0 step=any></label><label>Taglienti<input id=n1 type=number min=0 step=any></label><label>mm per dente<input id=n2 type=number min=0 step=any></label><output id=result>— mm/min</output><p>Usa i dati del produttore della fresa.</p></div><div class=panel><h2 id=stat></h2><canvas width=1080 height=610 id=view></canvas><p>Verde · avanzamento　Arancio · rapido　Bianco · posizione</p><input type=range id=step min=0 aria-label="Step"><output id=pos></output><p>Solo vista XY in millimetri assoluti, partenza convenzionale X0 Y0 Z0. Non verifica collisioni, limiti, utensile o mandrino. Nessun comando inviato alla macchina.</p></div></div><footer><a href="https://myminicnc.it/" target="_blank">MyMiniCNC.it ↗</a>　·　<a href="https://github.com/Swisusto/MyMiniCNC_Studio" target="_blank">GitHub ↗</a>　·　MIT</footer></main><script src="viewer.js"></script></body></html>

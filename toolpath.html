@@ -1,0 +1,45 @@
+<!doctype html><html lang="it"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>MyMiniCNC Studio · toolpath</title><link rel=icon href="assets/logo.png"><link rel=stylesheet href="assets/style.css"><link rel=stylesheet href="assets/workshop.css"><link rel=stylesheet href="studio.css"><body><nav class="studio"><strong>◈ MYMINICNC　STUDIO <small>0.1</small></strong><a href="index.html">Simulatore</a><a href="toolpath.html">Testo e immagini</a><a href="pcb.html">PCB · Gerber</a><a href="https://myminicnc.it/index.php#progetto" target="_blank" rel="noopener">Costruisci la CNC ↗</a><a href="toolpath-en.html">EN</a></nav><main id="main">
+<section class="tool-hero dark"><div class="shell"><a class="back-link" href="index.html">← Torna al progetto</a><p class="eyebrow">STRUMENTI MINICNC</p><h1>Generatore G-code.</h1><p>Da un'immagine a un semplice percorso macchina. Imposta i parametri, controlla il risultato e scarica il file per FluidNC.</p></div></section>
+<section class="section light tool-section"><div class="shell">
+<noscript><p class="notice">Attiva JavaScript per utilizzare il generatore: l'elaborazione avviene nel tuo browser.</p></noscript>
+<div class="cam-layout">
+<aside class="cam-card controls">
+<div class="cam-title"><h2>Impostazioni</h2><button class="text-btn" type="button" id="sample-button">Usa esempio</button></div>
+<div class="typebox"><input id="words" maxlength="28" aria-label="Text" value="MyMiniCNC"><select id="face" aria-label="Font"><option>Arial</option><option>Georgia</option><option>Courier New</option><option>Impact</option><option>Verdana</option></select><button type="button" id="letter">Usa testo</button></div><label class="upload" id="upload-zone"><span class="upload-icon">↑</span><strong>Carica un'immagine</strong><small>PNG, JPG, WebP · max 15 MB</small><input type="file" id="image-input" accept="image/png,image/jpeg,image/webp"><span id="image-name" class="file-name">Nessun file selezionato</span></label>
+<div class="field"><label for="strategy">Tipo di percorso</label><select id="strategy"><option value="contour">Contorni delle aree scure</option><option value="hatch">Tratteggio orizzontale</option></select></div>
+<div class="field"><label for="threshold">Soglia di luminosità <output id="threshold-label">128</output></label><input id="threshold" type="range" min="0" max="255" value="128"></div>
+<label class="check"><input type="checkbox" id="invert"> Inverti bianco e nero</label>
+<div class="field-pair"><div class="field"><label for="width">Larghezza (mm)</label><input type="number" id="width" min="1" max="400" value="80" step="0.1"></div><div class="field"><label for="height">Altezza (mm)</label><input type="text" id="height" value="–" readonly></div></div>
+<p class="field-help">Proporzioni originali mantenute. Area nominale massima 400 × 200 mm.</p>
+<div class="field" id="hatch-field" hidden><label for="hatch">Passo tratteggio (mm)</label><input type="number" id="hatch" min="0.1" max="30" step="0.1" value="1"></div>
+<hr>
+<h3>Parametri macchina</h3>
+<div class="field-pair"><div class="field"><label for="depth">Profondità (mm)</label><input type="number" id="depth" min="0.01" max="59" step="0.01" value="0.1"></div><div class="field"><label for="safe">Quota libera Z (mm)</label><input type="number" id="safe" min="0.1" max="59" step="0.1" value="5"></div></div>
+<div class="field-pair"><div class="field"><label for="feed">Avanzamento XY (mm/min)</label><input type="number" id="feed" min="1" max="10000" value="300" step="1"></div><div class="field"><label for="plunge">Discesa Z (mm/min)</label><input type="number" id="plunge" min="1" max="10000" value="80" step="1"></div></div>
+<div class="field"><label for="mode">Tipo di esportazione</label><select id="mode"><option value="dry">Test a vuoto (mandrino spento)</option><option value="cut">Incisione con mandrino M3</option></select></div>
+<div class="field-pair" id="spindle-fields" hidden><div class="field"><label for="rpm">Mandrino (RPM)</label><input type="number" id="rpm" placeholder="Imposta RPM" min="1" max="100000" step="1"></div><div class="field"><label for="spinup">Attesa avvio (s)</label><input type="number" id="spinup" placeholder="Imposta secondi" min="0.1" max="60" step="0.1"></div></div>
+<p class="field-help">I valori iniziali sono puramente dimostrativi. Verifica materiale, utensile e configurazione prima di usarli.</p>
+<button type="button" id="generate" class="button block">Genera percorso</button>
+</aside>
+<div class="cam-right">
+<div class="cam-card preview-card"><div class="cam-title"><h2>Anteprima XY</h2><span class="status" id="preview-status">In attesa</span></div>
+<div class="canvas-wrap"><canvas id="preview" width="900" height="560" aria-label="Anteprima delle traiettorie macchina sul piano XY"></canvas></div>
+<div class="preview-legend tool-legend"><span><i></i> Incisione</span><span class="rapid-key">— — Rapidi</span><span>Origine X0 Y0 in basso a sinistra</span></div>
+<div class="stat-grid"><div><span>DIMENSIONI</span><strong id="stat-size">—</strong></div><div><span>PERCORSI</span><strong id="stat-paths">—</strong></div><div><span>LUNGHEZZA XY</span><strong id="stat-distance">—</strong></div></div>
+<p id="generation-status" role="status" class="message-area">Carica un'immagine o prova l'esempio.</p>
+</div>
+<div class="cam-card">
+<div class="cam-title"><h2>G-code</h2><span class="status mono">FluidNC / GRBL</span></div>
+<textarea id="gcode" class="code-area" rows="11" readonly aria-label="G-code generato" placeholder="Il codice apparirà qui dopo la generazione."></textarea>
+<div class="warning"><strong>Prima di esportare</strong><p>Verifica il punto zero del pezzo G54 (XY in basso a sinistra, Z0 sulla superficie), gli offset, la quota libera rispetto a staffe e ostacoli, i limiti impostati e il fissaggio di utensile e pezzo. Simula e fai una prova a vuoto con mandrino disabilitato. Tieni disponibile l'arresto di emergenza e le protezioni adeguate.</p><label class="check"><input type="checkbox" id="confirm"> Ho verificato la configurazione e controllerò il file prima di eseguirlo.</label></div>
+<div class="export-actions"><button type="button" id="copy-gcode" class="outline-button" disabled>Copia G-code</button><button type="button" id="download" class="button" disabled>Scarica .nc ↓</button></div>
+<p id="export-status" class="small" role="status"></p>
+</div>
+</div>
+</div>
+<div class="tool-notes"><h2>Come funziona</h2><div class="feature-grid"><article class="feature"><h3>1. Prepara l'immagine</h3><p>Usa un logo o un disegno con fondo chiaro e sagome scure nette. La soglia converte l'immagine in bianco e nero.</p></article><article class="feature"><h3>2. Scegli il percorso</h3><p>Traccia i bordi o genera linee orizzontali nelle aree selezionate. L'anteprima mostra il tragitto XY e i rapidi.</p></article><article class="feature"><h3>3. Verifica e trasferisci</h3><p>Salva il file .nc, controllalo con un simulatore e trasferiscilo al controller FluidNC solo dopo una verifica completa.</p></article></div>
+<p class="small muted">Strumento sperimentale di incisione 2D a profondità singola. Non effettua compensazione del diametro fresa, svuotamento controllato, verifica collisioni, controllo laser o asse rotativo A. Non sostituisce un CAM professionale. <a class="underlined" href="https://github.com/bdring/fluidnc-wiki-content/blob/main/features/grbl_compatibility.md" target="_blank" rel="noopener">Compatibilità G-code FluidNC</a>.</p></div>
+</div></section>
+</main>
+<script src="assets/cam-core.js" defer></script><script src="assets/cam-ui.js" defer></script>
+</body></html>

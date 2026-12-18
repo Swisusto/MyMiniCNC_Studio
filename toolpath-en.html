@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>MyMiniCNC Studio · toolpath</title><link rel=icon href="assets/logo.png"><link rel=stylesheet href="assets/style.css"><link rel=stylesheet href="assets/workshop.css"><link rel=stylesheet href="studio.css"><body><nav class="studio"><strong>◈ MYMINICNC　STUDIO <small>0.1</small></strong><a href="index-en.html">Simulator</a><a href="toolpath-en.html">Text & images</a><a href="pcb-en.html">PCB · Gerber</a><a href="https://myminicnc.it/index-en.php#progetto" target="_blank" rel="noopener">Build the CNC ↗</a><a href="toolpath.html">IT</a></nav><main id="main">
+<section class="tool-hero dark"><div class="shell"><a class="back-link" href="index-en.html">← Back to the project</a><p class="eyebrow">MINICNC TOOLS</p><h1>G-code generator.</h1><p>From image to simple toolpath. Set the parameters, check the result and download the file for FluidNC.</p></div></section>
+<section class="section light tool-section"><div class="shell">
+<noscript><p class="notice">Enable JavaScript to use the generator; processing takes place in your browser.</p></noscript>
+<div class="cam-layout">
+<aside class="cam-card controls">
+<div class="cam-title"><h2>Settings</h2><button class="text-btn" type="button" id="sample-button">Use example</button></div>
+<div class="typebox"><input id="words" maxlength="28" aria-label="Text" value="MyMiniCNC"><select id="face" aria-label="Font"><option>Arial</option><option>Georgia</option><option>Courier New</option><option>Impact</option><option>Verdana</option></select><button type="button" id="letter">Use text</button></div><label class="upload" id="upload-zone"><span class="upload-icon">↑</span><strong>Upload an image</strong><small>PNG, JPG, WebP · max 15 MB</small><input type="file" id="image-input" accept="image/png,image/jpeg,image/webp"><span id="image-name" class="file-name">No file selected</span></label>
+<div class="field"><label for="strategy">Path type</label><select id="strategy"><option value="contour">Contours of dark regions</option><option value="hatch">Horizontal hatching</option></select></div>
+<div class="field"><label for="threshold">Brightness threshold <output id="threshold-label">128</output></label><input id="threshold" type="range" min="0" max="255" value="128"></div>
+<label class="check"><input type="checkbox" id="invert"> Invert black and white</label>
+<div class="field-pair"><div class="field"><label for="width">Width (mm)</label><input type="number" id="width" min="1" max="400" value="80" step="0.1"></div><div class="field"><label for="height">Height (mm)</label><input type="text" id="height" value="–" readonly></div></div>
+<p class="field-help">Original proportions preserved. Maximum nominal area 400 × 200 mm.</p>
+<div class="field" id="hatch-field" hidden><label for="hatch">Hatching spacing (mm)</label><input type="number" id="hatch" min="0.1" max="30" step="0.1" value="1"></div>
+<hr>
+<h3>Machine parameters</h3>
+<div class="field-pair"><div class="field"><label for="depth">Depth (mm)</label><input type="number" id="depth" min="0.01" max="59" step="0.01" value="0.1"></div><div class="field"><label for="safe">Z clearance (mm)</label><input type="number" id="safe" min="0.1" max="59" step="0.1" value="5"></div></div>
+<div class="field-pair"><div class="field"><label for="feed">XY feed (mm/min)</label><input type="number" id="feed" min="1" max="10000" value="300" step="1"></div><div class="field"><label for="plunge">Z plunge (mm/min)</label><input type="number" id="plunge" min="1" max="10000" value="80" step="1"></div></div>
+<div class="field"><label for="mode">Export type</label><select id="mode"><option value="dry">Dry run (spindle off)</option><option value="cut">Engraving with M3 spindle</option></select></div>
+<div class="field-pair" id="spindle-fields" hidden><div class="field"><label for="rpm">Spindle (RPM)</label><input type="number" id="rpm" placeholder="Set RPM" min="1" max="100000" step="1"></div><div class="field"><label for="spinup">Startup delay (s)</label><input type="number" id="spinup" placeholder="Set seconds" min="0.1" max="60" step="0.1"></div></div>
+<p class="field-help">Initial values are purely illustrative. Verify material, tool and configuration before using them.</p>
+<button type="button" id="generate" class="button block">Generate path</button>
+</aside>
+<div class="cam-right">
+<div class="cam-card preview-card"><div class="cam-title"><h2>XY preview</h2><span class="status" id="preview-status">Waiting</span></div>
+<div class="canvas-wrap"><canvas id="preview" width="900" height="560" aria-label="Preview of machine paths in the XY plane"></canvas></div>
+<div class="preview-legend tool-legend"><span><i></i> Engraving</span><span class="rapid-key">— — Rapids</span><span>X0 Y0 origin at bottom left</span></div>
+<div class="stat-grid"><div><span>DIMENSIONS</span><strong id="stat-size">—</strong></div><div><span>PATHS</span><strong id="stat-paths">—</strong></div><div><span>XY LENGTH</span><strong id="stat-distance">—</strong></div></div>
+<p id="generation-status" role="status" class="message-area">Upload an image or try the example.</p>
+</div>
+<div class="cam-card">
+<div class="cam-title"><h2>G-code</h2><span class="status mono">FluidNC / GRBL</span></div>
+<textarea id="gcode" class="code-area" rows="11" readonly aria-label="Generated G-code" placeholder="Code will appear here after generation."></textarea>
+<div class="warning"><strong>Before exporting</strong><p>Check the G54 work zero (XY bottom left, Z0 on the surface), offsets, clearance relative to clamps and obstacles, configured limits, tool and workpiece clamping. Simulate and dry run with the spindle disabled. Keep the emergency stop and suitable safeguards available.</p><label class="check"><input type="checkbox" id="confirm"> I have verified the configuration and will check the file before running it.</label></div>
+<div class="export-actions"><button type="button" id="copy-gcode" class="outline-button" disabled>Copy G-code</button><button type="button" id="download" class="button" disabled>Download .nc ↓</button></div>
+<p id="export-status" class="small" role="status"></p>
+</div>
+</div>
+</div>
+<div class="tool-notes"><h2>How it works</h2><div class="feature-grid"><article class="feature"><h3>1. Prepare the image</h3><p>Use a logo or drawing with a light background and clearly defined dark shapes. The threshold converts the image to black and white.</p></article><article class="feature"><h3>2. Select the path</h3><p>Trace edges or generate horizontal lines within selected regions. The preview shows the XY route and rapid moves.</p></article><article class="feature"><h3>3. Verify and transfer</h3><p>Save the .nc file, check it in a simulator and transfer it to FluidNC only after complete verification.</p></article></div>
+<p class="small muted">Experimental single-depth 2D engraving tool. No tool-diameter compensation, controlled pocket clearing, collision checks, laser control or rotary A axis. It does not replace professional CAM. <a class="underlined" href="https://github.com/bdring/fluidnc-wiki-content/blob/main/features/grbl_compatibility.md" target="_blank" rel="noopener">FluidNC G-code compatibility</a>.</p></div>
+</div></section>
+</main>
+<script src="assets/cam-core-en.js" defer></script><script src="assets/cam-ui-en.js" defer></script>
+</body></html>
