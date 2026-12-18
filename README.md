@@ -2,6 +2,10 @@
 
 **From a Windows font to a CNC toolpath, offline.** Choose material and tool, inspect the path and export G-code. Free, open source and bilingual.
 
+## Illustrated manual / Manuale illustrato
+
+**[Read the complete English tutorial](docs/tutorial-en.md) · [Leggi la guida completa in italiano](docs/tutorial-it.md)**
+
 [Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
 
 ![MyMiniCNC logo](media/logo.png)
