@@ -1,5 +1,13 @@
 # MyMiniCNC Studio · Windows 0.3.0 beta
 
+**From a Windows font to a CNC toolpath, offline.** Set up a tool profile, inspect the path and export G-code. Free and open source.
+
+[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://raw.githubusercontent.com/Swisusto/MyMiniCNC_Studio/main/download/MyMiniCNC-Studio-0.3.0.zip)
+
+[![MyMiniCNC Studio — animated demo](media/demo.gif)](https://myminicnc.it/index-en.php#studio)
+
+[Watch in English](https://myminicnc.it/studio-en.mp4) · [Guarda in italiano](https://myminicnc.it/studio-it.mp4) · [Video files on GitHub](media/)
+
 [Download portable ZIP](https://raw.githubusercontent.com/Swisusto/MyMiniCNC_Studio/main/download/MyMiniCNC-Studio-0.3.0.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
 Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser, installer or account required. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
