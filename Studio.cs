@@ -97,6 +97,101 @@ class Studio:Form {
  else{int segments=Math.Max(120,(int)Math.Ceiling(Math.PI*Math.Sqrt((a/2+d)/.01)));for(int i=0;i<segments;i++){double t=i*Math.PI*2/segments;path.Add(new PointF(a/2+(a/2+d)*(float)Math.Cos(t),a/2+(a/2+d)*(float)Math.Sin(t)));}path.Add(path[0]);}
  Generate(new List<List<PointF>>{path});}
 
+
+ ComboBox strategy=new NightBox(),loops=new NightBox();
+ CheckBox footprint=new CheckBox(),rapids=new CheckBox();
+ Timer animate=new Timer{Interval=45};
+ Label report=new Label();
+ Button play;
+ string summary="";
+ int lastLoops;
+ void SetupVector(Panel mid){
+ SelectBox(strategy,L("Profilo · sulla linea","Profile · on the line"),L("Profilo · fresa interna","Profile · inside stroke"),L("Profilo · fresa esterna","Profile · outside stroke"),L("Riempimento a righe","Raster fill"));
+ SelectBox(loops,L("Tutti i bordi","All boundaries"),L("Solo sagome esterne","Outer shapes only"),L("Solo fori interni","Holes only"));
+ side.Controls.SetChildIndex(strategy,2);side.Controls.SetChildIndex(loops,3);
+ side.Controls.SetChildIndex(words,4);side.Controls.SetChildIndex(fonts,5);
+ strategy.SelectedIndexChanged+=(o,e)=>{loops.Visible=strategy.SelectedIndex!=3;spacing.Parent.Visible=threshold.Parent.Visible=strategy.SelectedIndex==3;ResetPath();};
+ loops.SelectedIndexChanged+=(o,e)=>ResetPath();
+ var bar=new FlowLayoutPanel{Height=48,Dock=DockStyle.Bottom,AutoScroll=true,WrapContents=false};
+ play=Btn("▶ Play",()=>{if(animate.Enabled){StopPlay();return;}if(pts.Count<2)return;if(seek.Value==seek.Maximum)seek.Value=0;animate.Start();play.Text="Ⅱ Stop";},false);
+ animate.Tick+=(o,e)=>{seek.Value=Math.Min(seek.Maximum,seek.Value+Math.Max(1,seek.Maximum/180));if(seek.Value>=seek.Maximum)StopPlay();};
+ bar.Controls.Add(play);footprint.Text=L("Impronta fresa","Tool width");rapids.Text=L("Rapidi","Rapids");rapids.Checked=true;
+ foreach(var c in new[]{footprint,rapids}){c.AutoSize=true;c.Margin=new Padding(8,10,6,0);c.CheckedChanged+=(o,e)=>canvas.Invalidate();bar.Controls.Add(c);}
+ bar.Controls.Add(Btn(L("Riepilogo","Summary"),()=>{if(pts.Count<2)return;MessageBox.Show(summary+"\n\n"+L("Limiti del centro utensile, inclusi i rapidi. Origine iniziale presunta a zero. La stima XY esclude accelerazioni, rapidi e Z. Verifica quote, fissaggio e origine prima dell’esportazione.","Tool center bounds including rapids. Assumes zero start. XY estimate excludes acceleration, rapids and Z. Check clearance, clamps and origin before export."),Text);},false));
+ report.Dock=DockStyle.Bottom;report.Height=44;report.ForeColor=mint;report.TextAlign=ContentAlignment.MiddleLeft;
+ mid.Controls.Add(report);mid.Controls.Add(bar);
+ }
+ void StopPlay(){animate.Stop();if(play!=null)play.Text="▶ Play";}
+ void ReportPath(){
+ double len=0;int starts=0;bool running=false;
+ for(int i=1;i<pts.Count;i++){Pt a=pts[i-1],b=pts[i];if(b.rapid){running=false;continue;}
+ double d=Math.Sqrt(Math.Pow(b.x-a.x,2)+Math.Pow(b.y-a.y,2));if(d==0)continue;
+ if(!running)starts++;running=true;len+=d;}
+ string bounds="X ["+F(x0)+", "+F(x1)+"]    Y ["+F(y0)+", "+F(y1)+"]    Z ["+F(pts.Min(p=>p.z))+", "+F(pts.Max(p=>p.z))+"] mm";
+ string metric=starts+L(" percorsi"," paths")+"   ·   "+len.ToString("0.0")+" mm XY";
+ if(output!=""&&rpm.Value>0&&chip.Value>0)metric+="   ·   ~"+Math.Ceiling(60*len/(double)feed.Value)+L(" s solo XY"," s XY only");
+ string warning=(x0<0||y0<0)?L("  ·  XY negativo","  ·  negative XY"):"";
+ report.Text=metric+warning;summary=metric+"\n"+bounds+warning;
+ footprint.Enabled=output!="";if(output=="")footprint.Checked=false;
+ }
+ static bool ContainsPoint(List<PointF> path,PointF p){
+ bool inside=false;
+ for(int i=1;i<path.Count;i++){var a=path[i-1];var b=path[i];if((a.Y>p.Y)!=(b.Y>p.Y)&&p.X<(b.X-a.X)*(p.Y-a.Y)/(b.Y-a.Y)+a.X)inside=!inside;}
+ return inside;}
+ static List<List<PointF>> Rings(System.Windows.Media.Geometry geo){
+ var paths=new List<List<PointF>>();
+ var flat=geo.GetFlattenedPathGeometry(.006,System.Windows.Media.ToleranceType.Absolute);
+ foreach(var fig in flat.Figures){
+ var path=new List<PointF>();
+ Action<System.Windows.Point> add=p=>{PointF point=new PointF((float)Math.Round(p.X,3),(float)Math.Round(p.Y,3));if(path.Count==0||path.Last()!=point)path.Add(point);};
+ add(fig.StartPoint);
+ foreach(var seg in fig.Segments){
+ var line=seg as System.Windows.Media.LineSegment;
+ if(line!=null)add(line.Point);else foreach(var pt in ((System.Windows.Media.PolyLineSegment)seg).Points)add(pt);}
+ if(path.Count<3)continue;
+ if(path.Last()!=path[0])path.Add(path[0]);
+ if(path.Count>=4)paths.Add(path);
+ }return paths;}
+ void VectorText(){
+ using(var family=new FontFamily(fonts.Text))using(var gp=new GraphicsPath(FillMode.Winding)){
+ gp.AddString(words.Text,family,(int)FontStyle.Regular,1024,PointF.Empty,StringFormat.GenericTypographic);
+ var box=gp.GetBounds();Need(box.Width>0&&box.Height>0,"Font?");
+ float k=(float)width.Value/box.Width;
+ using(var tr=new Matrix(k,0,0,-k,-box.Left*k,box.Bottom*k))gp.Flatten(tr,.008f);
+ var geometry=new System.Windows.Media.StreamGeometry{FillRule=System.Windows.Media.FillRule.Nonzero};
+ var coords=gp.PathPoints;var types=gp.PathTypes;
+ using(var c=geometry.Open()){
+ for(int i=0;i<coords.Length;i++){
+ var p=new System.Windows.Point(coords[i].X,coords[i].Y);
+ if((types[i]&7)==0)c.BeginFigure(p,true,true);else c.LineTo(p,true,false);}}
+ var geom=geometry.GetOutlinedPathGeometry(.005,System.Windows.Media.ToleranceType.Absolute);
+ var paths=Rings(geom);
+ if(strategy.SelectedIndex==1||strategy.SelectedIndex==2){
+ var pen=new System.Windows.Media.Pen(System.Windows.Media.Brushes.Black,(double)diam.Value){LineJoin=System.Windows.Media.PenLineJoin.Round};
+ var border=geom.GetWidenedPathGeometry(pen,.005,System.Windows.Media.ToleranceType.Absolute);
+ var changed=System.Windows.Media.Geometry.Combine(geom,border,strategy.SelectedIndex==1?System.Windows.Media.GeometryCombineMode.Exclude:System.Windows.Media.GeometryCombineMode.Union,null,.005,System.Windows.Media.ToleranceType.Absolute);
+ var result=Rings(changed);
+ Need(result.Count==paths.Count&&result.Count>0,L("La compensazione cambia il numero di bordi. Riduci il diametro effettivo o ingrandisci la scritta.","Offset changes the number of contours. Try a smaller effective diameter or larger lettering."));
+ paths=result;}
+ Need(paths.Count<=500 && paths.Sum(r=>r.Count)<100000,L("Troppi dettagli.","Too many details."));var ordered=paths.Select(p=>new{path=p,depth=paths.Count(q=>q!=p&&ContainsPoint(q,p[0]))}).OrderByDescending(a=>a.depth).ToList();
+ var selected=ordered.Where(a=>loops.SelectedIndex==0||a.depth%2==loops.SelectedIndex-1).Select(a=>a.path).ToList();
+ Need(selected.Count>0,L("Nessun bordo di questo tipo nella scritta.","No matching text boundaries."));
+ 
+ // Visit nested boundaries first, then choose the nearest available start vertex.
+ PointF at=PointF.Empty;
+ var resultPaths=new List<List<PointF>>();
+ foreach(var group in ordered.Where(a=>selected.Contains(a.path)).GroupBy(a=>a.depth)){
+ var remaining=group.Select(a=>a.path).ToList();
+ while(remaining.Count>0){
+ double best=double.MaxValue;int choice=0,first=0;
+ for(int i=0;i<remaining.Count;i++)for(int j=0;j<remaining[i].Count-1;j++){
+ PointF v=remaining[i][j];double dx=v.X-at.X,dy=v.Y-at.Y,d=dx*dx+dy*dy;
+ if(d<best){best=d;choice=i;first=j;}}
+ var ring=remaining[choice];remaining.RemoveAt(choice);at=ring[first];
+ var route=ring.Skip(first).Take(ring.Count-first-1).Concat(ring.Take(first)).ToList();route.Add(at);resultPaths.Add(route);
+ }}
+ lastLoops=resultPaths.Count;Generate(resultPaths);}}
+
  bool en;
  string L(string a,string b){return en?b:a;}
  FlowLayoutPanel side=new FlowLayoutPanel();
@@ -127,9 +222,9 @@ class Studio:Form {
  var p=new Panel{Width=273,Height=28,Margin=new Padding(3,1,3,1)};
  var n=new NumericUpDown{Minimum=lo,Maximum=hi,DecimalPlaces=digits,Increment=digits==0?1M:0.01M,Value=value,Width=102,Dock=DockStyle.Right,BackColor=ink,ForeColor=white};
  p.Controls.Add(new Label{Text=s,Width=169,Height=26,TextAlign=ContentAlignment.MiddleLeft});n.Controls[0].Paint+=(o,e)=>{var c=(Control)o;e.Graphics.Clear(navy);int x=c.Width/2;foreach(int k in new[]{-1,1}){int y=c.Height/2+k*c.Height/4;e.Graphics.FillPolygon(Brushes.Aquamarine,new[]{new Point(x-3,y-k),new Point(x+3,y-k),new Point(x,y+2*k)});}};p.Controls.Add(n);side.Controls.Add(p);n.ValueChanged+=(o,e)=>ResetPath();return n;}
- void ResetPath(){output="";pts.Clear();save.Enabled=false;stat.Text=L("Genera o apri un percorso","Generate or open a path");seek.Maximum=0;canvas.Invalidate();}
+ void ResetPath(){StopPlay();report.Text="";output="";pts.Clear();save.Enabled=false;stat.Text=L("Genera o apri un percorso","Generate or open a path");seek.Maximum=0;canvas.Invalidate();}
  public Studio(bool english){
- en=english;Text="MyMiniCNC Studio   /   0.3.0   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Text="MyMiniCNC Studio   /   0.4.0   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=61,BackColor=navy,Padding=new Padding(9,8,0,0),AutoScroll=true,WrapContents=false};
  top.Controls.Add(new Label{Text="◈  MyMiniCNC",Font=new Font("Segoe UI",13,FontStyle.Bold),ForeColor=mint,Width=209,Height=39,TextAlign=ContentAlignment.MiddleLeft});
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -153,7 +248,7 @@ class Studio:Form {
  
  var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else Contour();},true);
  side.Controls.Add(go);side.Controls.SetChildIndex(go,2);side.Controls.SetChildIndex(pcb,3);
- Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();words.Visible=fonts.Visible=i==0;width.Parent.Visible=i!=2;spacing.Parent.Visible=threshold.Parent.Visible=i<2;
+ SetupVector(mid); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();words.Visible=fonts.Visible=i==0;width.Parent.Visible=i!=2;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;spacing.Parent.Visible=threshold.Parent.Visible=i==1||(i==0&&strategy.SelectedIndex==3);
  pcb.Visible=i==2;go.Visible=i!=2;go.Text=i==0?L("Genera testo","Generate text"):i==1?L("Carica immagine","Load image"):L("Genera contorno","Generate contour");
  shape.Visible=offset.Visible=i==3;high.Parent.Visible=i==3&&shape.SelectedIndex==0;
  cut.Checked=false;ResetPath();side.ResumeLayout();};
@@ -168,8 +263,8 @@ class Studio:Form {
  double k=Math.Min((w-48)/Math.Max(0.001,x1-x0),(h-48)/Math.Max(0.001,y1-y0));
  Func<Pt,PointF> to=p=>new PointF((float)(w/2+(p.x-(x1+x0)/2)*k),(float)(h/2-(p.y-(y1+y0)/2)*k));
  g.SmoothingMode=SmoothingMode.AntiAlias;
- using(var a=new Pen(mint,1.5f))using(var b=new Pen(Color.FromArgb(58,255,162,69),1)){
- b.DashStyle=DashStyle.Dash;for(int i=1;i<=seek.Value;i++)g.DrawLine(pts[i].rapid?b:a,to(pts[i-1]),to(pts[i]));}
+ if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,100,231,196),(float)Math.Min(2000,k*(double)diam.Value))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(mint,1.5f))using(var b=new Pen(Color.FromArgb(58,255,162,69),1)){
+ b.DashStyle=DashStyle.Dash;for(int i=1;i<=seek.Value;i++)if(!pts[i].rapid||rapids.Checked)g.DrawLine(pts[i].rapid?b:a,to(pts[i-1]),to(pts[i]));}
  Pt last=pts[seek.Value];PointF m=to(last);g.FillEllipse(Brushes.White,m.X-4,m.Y-4,8,8);
  stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino manuale","CUT · G54 · manual spindle"):L("PROVA A VUOTO · G54","DRY RUN · G54"));}
  void Parse(string text){
@@ -186,7 +281,7 @@ class Studio:Form {
  if(move){Need(mm&&abs&&mode>=0&&!dwell,err+" · G21 G90 G0/G1");p.rapid=mode==0;list.Add(p);Need(list.Count<=120000,"120000");}}
  Need(list.Count>1,"G0/G1?");pts=list;x0=pts.Min(p=>p.x);x1=pts.Max(p=>p.x);y0=pts.Min(p=>p.y);y1=pts.Max(p=>p.y);seek.Maximum=pts.Count-1;seek.Value=seek.Maximum;canvas.Invalidate();}
  string Pick(string filter){using(var d=new OpenFileDialog{Filter=filter}){if(d.ShowDialog()!=DialogResult.OK)return null;Need(new FileInfo(d.FileName).Length<16000000,"Max 16 MB");return d.FileName;}}
- void OpenCode(){string f=Pick("G-code|*.nc;*.tap;*.gcode;*.txt");if(f==null)return;ResetPath();Parse(File.ReadAllText(f));}
+ void OpenCode(){string f=Pick("G-code|*.nc;*.tap;*.gcode;*.txt");if(f==null)return;ResetPath();Parse(File.ReadAllText(f));ReportPath();}
  void Generate(List<List<PointF>> paths){
  Need(paths.Count>0,L("Nessun percorso","No path"));string z=F((double)safe.Value);
  StringBuilder b=new StringBuilder("G21 G90 G17 G94 G54\nM5\nG0 Z"+z+"\n");
@@ -200,12 +295,12 @@ class Studio:Form {
  b.AppendLine((i==0?"G0":"G1")+" X"+F(path[i].X)+" Y"+F(path[i].Y)+(i==0?"":" F"+feed.Value));
  if(i==0&&cut.Checked)b.AppendLine("G1 Z-"+F((double)Math.Min(depth.Value,step.Value*pass))+" F"+plunge.Value);}
  b.AppendLine("G0 Z"+z);Need(b.Length<3000000,L("Troppi segmenti","Too many segments"));}
- b.AppendLine("M5\nM30");string code=b.ToString();Parse(code);output=code;save.Enabled=true;}
+ b.AppendLine("M5\nM30");string code=b.ToString();Parse(code);output=code;save.Enabled=true;ReportPath();}
  void Export(){if(output=="")return;
- if(MessageBox.Show("Ø "+diam.Value+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+L("G54, Z0 sulla superficie. M5 iniziale e finale, nessun M3. Verifica mandrino, utensile, quote, staffe e limiti. Simula separatamente e prova a vuoto. Esportare?","G54, surface Z0. M5 at start and end, no M3. Check spindle, tool, offsets, clamps and limits. Simulate independently and dry run. Export?"),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+ if(MessageBox.Show(summary+"\nØ "+diam.Value+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+L("G54, Z0 sulla superficie. M5 iniziale e finale, nessun M3. Verifica mandrino, utensile, quote, staffe e limiti. Simula separatamente e prova a vuoto. Esportare?","G54, surface Z0. M5 at start and end, no M3. Check spindle, tool, offsets, clamps and limits. Simulate independently and dry run. Export?"),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
  using(var d=new SaveFileDialog{Filter="G-code|*.nc",FileName=cut.Checked?"studio-cut.nc":"studio-dry.nc"})if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,output,Encoding.ASCII);}
  void TextPath(){ResetPath();Need(words.Text.Trim().Length>0,"Text?");
- using(var font=new Font(fonts.Text,120,FontStyle.Regular,GraphicsUnit.Pixel))
+ if(strategy.SelectedIndex!=3){VectorText();return;}using(var font=new Font(fonts.Text,120,FontStyle.Regular,GraphicsUnit.Pixel))
  using(var tmp=new Bitmap(1,1))using(var gm=Graphics.FromImage(tmp)){
  var sz=gm.MeasureString(words.Text,font);
  using(var b=new Bitmap((int)Math.Ceiling(sz.Width)+8,(int)Math.Ceiling(sz.Height)+8)){
@@ -304,7 +399,7 @@ M02*";
  link(L("Segnala un problema","Report issue"),"https://github.com/Swisusto/MyMiniCNC_Studio/issues");
  link("info@myminicnc.it","mailto:info@myminicnc.it");link("PayPal","https://myminicnc.it/dona.php");
  f.Controls.Add(t);f.Controls.Add(p);f.ShowDialog(this);}}
- const string Italian=@"MYMINICNC STUDIO   /   BETA 0.3   /   MIT
+ const string Italian=@"MYMINICNC STUDIO   /   BETA 0.4   /   MIT
 
 L’app gratuita funziona offline. I pulsanti qui sotto aprono risorse online. Per costruire la fresatrice apri Progetto CNC, acquista il pacchetto digitale e scaricalo dai tuoi acquisti su Cults3D. Componenti fisici esclusi.
 
@@ -313,7 +408,7 @@ Scegli una lavorazione e un profilo. I modelli sono esempi. Imposta il diametro 
 Per i contorni usa frese cilindriche. Origine nell’angolo inferiore sinistro della figura nominale. L’esterno usa anche coordinate negative. Cerchi approssimati con segmenti. Nessun ponte di tenuta. Il passo righe è indipendente dal diametro.
 
 01   TESTO E IMMAGINI
-Scegli un font installato o un’immagine PNG, JPEG o BMP. Le aree scure vengono incise a righe. La larghezza include i margini. Cambia soglia o passo e rigenera. Salva prima di cambiare sorgente o lingua.
+Scegli un font installato o un’immagine PNG, JPEG o BMP. Il testo segue i bordi vettoriali del font. Seleziona sagome, fori o entrambi. Interno sposta la fresa nel pieno delle lettere, esterno nel vuoto, di mezzo diametro. La compensazione esterna può generare coordinate negative. I fori vengono prima delle sagome. Il riempimento a righe resta opzionale per il testo ed è usato per le immagini. La larghezza del testo vettoriale esclude i margini. Verifica gli spazi con Impronta fresa. Play mostra la sequenza, non il tempo reale. Cambia soglia o passo e rigenera. Salva prima di cambiare sorgente o lingua.
 
 02   PCB
 Importa un solo strato di rame Gerber metrico positivo con margine dagli assi e coordinate positive. Supporto parziale per linee rette con aperture circolari e piazzole circolari o rettangolari. Isolamento approssimato a griglia di 0,04 mm. Nessuna specchiatura automatica o verifica di connessioni. Confronta con KiCad. Se piste distinte si uniscono, scarta il file.
@@ -323,7 +418,7 @@ Apri un .nc con G21 G90 espliciti e movimenti lineari G0/G1. Il cursore mostra i
 
 04   ESPORTAZIONE
 Prima prova a vuoto a quota libera. G54, Z0 sulla superficie. Testo e immagini partono dal bordo inferiore sinistro del riquadro. PCB mantiene l’origine Gerber. Passate multiple per testo, immagini e contorni. PCB a passata singola. M5 iniziale e finale, nessun M3. Solo mandrino indipendente manuale per taglio reale. Verifica quote, limiti, staffaggi, utensile e avanzamenti con simulazione indipendente e prova a vuoto sorvegliata. Nessun comando inviato alla macchina.";
- const string English=@"MYMINICNC STUDIO   /   BETA 0.3   /   MIT
+ const string English=@"MYMINICNC STUDIO   /   BETA 0.4   /   MIT
 
 The free app runs offline. Links below open online resources. To build the CNC, open CNC plans and download the digital project from your Cults3D purchases after checkout. Hardware sold separately.
 
@@ -332,7 +427,7 @@ Choose operation and profile. Templates are examples. Set effective diameter, fl
 Use cylindrical cutters for contours. Origin at nominal lower left. Outside offsets use negative coordinates. Segmented circles. No tabs. Raster pitch is independent of diameter.
 
 01   TEXT AND IMAGES
-Choose an installed font or PNG, JPEG or BMP. Dark areas become horizontal engraving passes. Width includes margins. Change threshold or pitch and regenerate. Save before changing source or language.
+Choose an installed font or PNG, JPEG or BMP. Vector text follows font edges, holes first. Choose outer shapes, holes or both. Inside offsets into the solid letter and outside into the surrounding space by the tool radius. Outside can produce negative coordinates. Raster fill is optional for text and standard for images. Vector width excludes margins. Check spacing with Tool width. Play shows order, not actual speed. Change threshold or pitch and regenerate. Save before changing source or language.
 
 02   PCB
 Single positive metric copper Gerber layer, positive coordinates with margin from axes. Limited to straight tracks with circular apertures and circular or rectangular pads. Approximate 0.04 mm isolation grid. No automatic mirroring or connectivity checks. Compare with KiCad and discard if distinct tracks merge.
@@ -349,6 +444,12 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  if(test){
  Need(app.output.Contains("G0 Z5")&&!app.output.Contains("Z-"),"dry");
  app.Show();app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview.png"));}
+  app.words.Text="B";app.width.Value=60;app.TextPath();Need(app.lastLoops==3,"B rings "+app.lastLoops);
+ if(args.Contains("--sample"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"B-dry.nc"),app.output);app.loops.SelectedIndex=2;app.TextPath();Need(app.lastLoops==2,"B holes");
+ app.loops.SelectedIndex=1;app.TextPath();Need(app.lastLoops==1,"B outer");
+ app.words.Text="O";app.diam.Value=1;app.strategy.SelectedIndex=1;app.TextPath();Need(Math.Abs(app.x1-59.5)<.05,"inside O "+app.x1);
+ app.strategy.SelectedIndex=2;app.TextPath();Need(Math.Abs(app.x0+.5)<.05,"outside O "+app.x0);
+ app.strategy.SelectedIndex=3;app.TextPath();Need(app.pts.Count>100,"raster");app.strategy.SelectedIndex=0;app.loops.SelectedIndex=0;app.words.Text="MyMiniCNC";app.width.Value=80;app.TextPath();
  app.library=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"profile-test.tsv");
  app.records.Add(new[]{"Test","Demo","2","2","10000","0.02","55","0.23","0.1","0.3","5"});
  app.StoreRecords();app.StoreRecords();var saved=File.ReadAllLines(app.library);Need(saved.Length==1,"save");
