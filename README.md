@@ -1,22 +1,26 @@
-# MyMiniCNC Studio · Windows 0.4.0 beta
+# MyMiniCNC Studio · Windows 0.5.0 beta
 
-**From a Windows font to a CNC toolpath, offline.** Set up a tool profile, inspect the path and export G-code. Free and open source.
+**From a Windows font to a CNC toolpath, offline.** Choose material and tool, inspect the path and export G-code. Free, open source and bilingual.
 
-[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://raw.githubusercontent.com/Swisusto/MyMiniCNC_Studio/main/download/MyMiniCNC-Studio-0.4.0.zip)
+[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
+
+![MyMiniCNC logo](media/logo.png)
+
+[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio.zip)
 
 [![MyMiniCNC Studio — animated demo](media/demo.gif)](https://myminicnc.it/index-en.php#studio)
 
 [Watch in English](https://myminicnc.it/studio-en.mp4) · [Guarda in italiano](https://myminicnc.it/studio-it.mp4) · [Video files on GitHub](media/)
 
-[Download portable ZIP](https://raw.githubusercontent.com/Swisusto/MyMiniCNC_Studio/main/download/MyMiniCNC-Studio-0.4.0.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
+[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
-Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser, installer or account required. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
+Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser or account required. Choose the optional installer or portable ZIP. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
 
 Engrave text and bitmap images in horizontal passes, generate basic PCB isolation from a limited subset of positive metric Gerber files, inspect absolute G21 G90 linear G0/G1 paths, and calculate feed. Use Help & project for instructions.
 
 ## Italiano
 
-Estrai lo ZIP e apri MyMiniCNC-Studio.exe. Il solo eseguibile funziona offline. Nessun programma di installazione. Eseguibile non firmato. In Aiuto e progetto trovi istruzioni e collegamenti al progetto della fresatrice, venduto separatamente.
+Estrai lo ZIP e apri MyMiniCNC-Studio.exe. Il solo eseguibile funziona offline. Puoi usare anche l’installer con disinstallazione e collegamento al menu Start. Eseguibile non firmato. In Aiuto e progetto trovi istruzioni e collegamenti al progetto della fresatrice, venduto separatamente.
 
 Beta sperimentale. Prova a vuoto predefinita. G54, mandrino manuale indipendente, passate multiple tranne PCB. Gerber limitato, griglia 0,04 mm. Controlla che l’isolamento non unisca piste distinte. Nessuna verifica collisioni, connessione macchina o simulazione 3D. Verifica ogni file con un simulatore indipendente e una prova a vuoto sorvegliata.
 
@@ -32,3 +36,14 @@ Scegli operazione e utensile. Imposta i dati della fresa per il materiale scelto
 Text now follows font outlines by default. Select all edges, outer shapes or holes, then choose on-line, inside or outside radius compensation. Open contours are not single-line font strokes. Raster fill remains optional for text. Images still use raster engraving. Play visualizes sequence only. Tool width is approximate. Feed time excludes rapids, Z and acceleration.
 
 Il testo segue i profili dei caratteri. Scegli tutti i bordi, le sole sagome o i soli fori. Interno sposta il percorso nel pieno della lettera, esterno nel vuoto. Controlla che il raggio non cancelli dettagli. Usa Play, Impronta fresa e Riepilogo prima di esportare. La prova a vuoto non sostituisce una verifica indipendente. Le immagini restano a righe.
+
+
+## 0.5 · Getting started / Primi passi
+
+The first-run wizard guides you through operation, material/cutter and a dry-run example. Reopen anytime from Getting started. Select aluminum, plastic, softwood, hardwood, PCB, or your own material. The built-in combinations are explicitly **DEMO, preview only**, not suggested machining data. Save a personal profile with actual tool/manufacturer and machine data, verify it and enable real cutting only after independent checks. XY = RPM × flutes × chip load. Max per pass defines Z passes; the program never starts the spindle. Check envelope compares the path to measured G54 work limits, not machine limits or collision checks. Job sheet exports a TXT summary.
+
+Il wizard guida alla scelta di lavorazione, materiale e fresa, con esempio a Z libera. Riaprilo da Primi passi. Seleziona alluminio, plastica, legno tenero, legno duro, PCB o un materiale personale. I preset **DEMO sono solo per anteprima**: salva un profilo personale con i dati reali di utensile e macchina e verificali prima del taglio. Controllo ingombro confronta il percorso con limiti G54 misurati; non rileva urti. Scheda lavoro salva un riepilogo TXT.
+
+[Support the project / Dona al progetto](https://myminicnc.it/dona.php) · [Acquista i file STL / CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
+
+Installer and portable .exe are unsigned. The installer uses a per-user folder and supports uninstall; it does not remove existing user tool profiles. Links to PayPal and Cults3D are optional and unchecked in the finish page.
