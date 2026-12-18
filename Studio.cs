@@ -13,9 +13,90 @@ using System.Linq;
 class CanvasView:Panel {
  public CanvasView(){DoubleBuffered=true;ResizeRedraw=true;}
 }
+class NightBox:ComboBox {
+ public NightBox(){DrawMode=DrawMode.OwnerDrawFixed;ItemHeight=22;}
+ protected override void OnDrawItem(DrawItemEventArgs e){
+ int i=e.Index<0?SelectedIndex:e.Index;
+ bool hot=(e.State&DrawItemState.Selected)!=0&&(e.State&DrawItemState.ComboBoxEdit)==0;
+ using(var b=new SolidBrush(hot?Color.FromArgb(38,88,98):BackColor))e.Graphics.FillRectangle(b,e.Bounds);
+ if(i>=0&&i<Items.Count)TextRenderer.DrawText(e.Graphics,Items[i].ToString(),Font,e.Bounds,ForeColor,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
+ }
+ protected override void WndProc(ref Message m){
+ base.WndProc(ref m);
+ if((m.Msg==15||m.Msg==792)&&IsHandleCreated){
+ using(var g=m.Msg==792&&m.WParam!=IntPtr.Zero?Graphics.FromHdc(m.WParam):Graphics.FromHwnd(Handle)){
+ using(var b=new SolidBrush(BackColor))g.FillRectangle(b,ClientRectangle);
+ if(SelectedIndex>=0)TextRenderer.DrawText(g,Text,Font,new Rectangle(5,1,Width-28,Height-2),ForeColor,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+ int x=Width-14,y=Height/2;g.FillPolygon(Brushes.Aquamarine,new[]{new Point(x-4,y-2),new Point(x+4,y-2),new Point(x,y+3)});
+ using(var p=new Pen(Focused?Color.Aquamarine:Color.SlateGray))g.DrawRectangle(p,0,0,Width-1,Height-1);
+ }}}
+}
 class Studio:Form {
  static CultureInfo ci=CultureInfo.InvariantCulture;
  static Color ink=Color.FromArgb(14,24,34), navy=Color.FromArgb(26,43,58), mint=Color.FromArgb(100,231,196), white=Color.WhiteSmoke;
+
+ ComboBox operation=new NightBox(),tools=new NightBox(),shape=new NightBox(),offset=new NightBox();
+ NumericUpDown rpm,teeth,chip,step,high;
+ 
+ Label hint;
+ List<string[]> records=new List<string[]>();
+ string library=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MyMiniCNC","tools-v1.tsv");
+ static bool testing;
+ void Dark(Control c){c.BackColor=ink;c.ForeColor=white;c.Width=272;
+ var cb=c as ComboBox;if(cb!=null){cb.FlatStyle=FlatStyle.Flat;cb.DropDownStyle=ComboBoxStyle.DropDownList;cb.DropDownWidth=310;}
+ var tb=c as TextBox;if(tb!=null)tb.BorderStyle=BorderStyle.FixedSingle;}
+ void SelectBox(ComboBox c,params string[] items){Dark(c);c.Items.AddRange(items);if(items.Length>0)c.SelectedIndex=0;side.Controls.Add(c);}
+ void InitTools(){
+ Title(L("01   OPÉRAZIONE","01   OPERATION").Replace("É","E"));
+ SelectBox(operation,L("Incisione lettere","Text engraving"),L("Incisione immagini","Image engraving"),"PCB · Gerber",L("Fresatura contorni","Contour milling"));
+ Title(L("02   LIBRERIA UTENSILI","02   TOOL LIBRARY"));SelectBox(tools);
+ var bar=new FlowLayoutPanel{Height=44,Width=278};
+ bar.Controls.Add(Btn(L("Gestisci utensili","Manage tools"),Manage,false));side.Controls.Add(bar);
+ hint=Title("");hint.Height=40;hint.Font=new Font("Segoe UI",9);
+ diam=Field(L("Ø effettivo mm","Effective Ø mm"),1,.1M,25,3);
+ rpm=Field("RPM",0,0,100000,0);teeth=Field(L("Taglienti","Flutes"),1,1,20,0);chip=Field(L("mm / dente","mm / tooth"),0,0,2,4);chip.Increment=.0001M;
+ foreach(var v in new[]{rpm,teeth,chip})v.ValueChanged+=(o,e)=>UpdateRate();
+ records.Add(new[]{"V-bit 30°","PCB","0.2","1","0","0","60","0.1","0.1","0.12","5"});
+ records.Add(new[]{L("Cilindrica 1 mm","Flat 1 mm"),"—","1","2","0","0","60","0.1","0.1","0.25","5"});
+ records.Add(new[]{L("Monotagliente 3.175","Single flute 3.175"),"—","3.175","1","0","0","60","0.1","0.1","1","5"});
+ if(!testing&&File.Exists(library))foreach(string line in File.ReadAllLines(library)){
+ var a=line.Split('\t');decimal n;if(a.Length==11&&a.Skip(2).All(x=>decimal.TryParse(x,NumberStyles.Number,ci,out n)))records.Add(a);}
+ }
+ NumericUpDown[] Params(){return new[]{diam,teeth,rpm,chip,plunge,depth,step,spacing,safe};}
+ void RefreshTools(int index){tools.Items.Clear();foreach(var r in records)tools.Items.Add(r[0]+"  /  "+r[1]);tools.SelectedIndex=index;}
+ void ApplyTool(){if(tools.SelectedIndex<0)return;cut.Checked=false;ResetPath();var a=records[tools.SelectedIndex];var controls=Params();
+ for(int i=0;i<controls.Length;i++){var n=controls[i];decimal v=decimal.Parse(a[i+2],ci);n.Value=Math.Min(n.Maximum,Math.Max(n.Minimum,v));}UpdateRate();}
+ void UpdateRate(){if(feed==null)return;decimal rate=decimal.Round(rpm.Value*teeth.Value*chip.Value,0);
+ bool ok=rate>=1&&rate<=feed.Maximum;
+ feed.Value=ok?rate:300;feed.ReadOnly=true;feed.Increment=0;feed.Controls[0].Enabled=false;
+ hint.Text=ok?L("XY calcolato: ","Calculated XY: ")+rate+" mm/min":L("Imposta RPM e mm/dente. XY 300 solo per simulazione.","Set RPM and chip load. XY 300 for preview only.");}
+ void StoreRecords(){Directory.CreateDirectory(Path.GetDirectoryName(library));string tmp=library+".tmp";File.WriteAllLines(tmp,records.Skip(3).Select(a=>string.Join("\t",a)).ToArray());if(File.Exists(library))File.Replace(tmp,library,null);else File.Move(tmp,library);}
+ void Manage(){
+ using(var f=new Form{Text=L("Libreria utensili","Tool library"),Size=new Size(500,530),StartPosition=FormStartPosition.CenterParent,BackColor=navy,ForeColor=white,Font=Font}){
+ int idx=tools.SelectedIndex;var r=records[idx];
+ var p=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};
+ f.Controls.Add(p);
+ var name=new TextBox{Text=r[0],MaxLength=50};var mat=new TextBox{Text=r[1]=="—"?"":r[1],MaxLength=48};Dark(name);Dark(mat);
+ p.Controls.Add(new Label{Text=L("Nome utensile","Tool name"),Width=420});p.Controls.Add(name);
+ p.Controls.Add(new Label{Text=L("Materiale","Material"),Width=420});p.Controls.Add(mat);
+ p.Controls.Add(new Label{Width=420,Height=180,Text=L("Salva i parametri attuali del pannello principale. Prima impostali per l’utensile e il materiale scelti.\n","Save the current main panel settings. First set them for your tool and material.\n")+
+ "Ø "+diam.Value+" mm  ·  "+teeth.Value+" Z  ·  "+rpm.Value+" RPM\n"+chip.Value+" mm/Z  ·  XY "+feed.Value+"  ·  Z "+plunge.Value+" mm/min\n"+L("Profondità / passata / passo / Z libera","Depth / step / pitch / clearance")+"\n"+depth.Value+" / "+step.Value+" / "+spacing.Value+" / "+safe.Value+" mm"});
+ Action<bool> store=overwrite=>{
+ string a=name.Text.Trim(),b=mat.Text.Trim();Need(a.Length>0&&b.Length>0&&!a.Contains("\t")&&!b.Contains("\t"),L("Inserisci nome e materiale","Enter name and material"));
+ var data=new[]{a,b}.Concat(Params().Select(n=>n.Value.ToString(ci))).ToArray();
+ if(overwrite)records[idx]=data;else records.Add(data);StoreRecords();RefreshTools(overwrite?idx:records.Count-1);f.Close();};
+ p.Controls.Add(Btn(L("Salva come nuovo","Save as new"),()=>store(false),true));
+ if(idx>=3){p.Controls.Add(Btn(L("Aggiorna profilo","Update profile"),()=>store(true),false));
+ p.Controls.Add(Btn(L("Elimina profilo","Delete profile"),()=>{if(MessageBox.Show(r[0]+" / "+r[1]+"?",Text,MessageBoxButtons.YesNo)==DialogResult.Yes){records.RemoveAt(idx);StoreRecords();RefreshTools(1);f.Close();}},false));}
+ f.ShowDialog(this);}}
+ void Contour(){ResetPath();float a=(float)width.Value,b=shape.SelectedIndex==0?(float)high.Value:a;
+ float d=(float)diam.Value/2*(offset.SelectedIndex==1?-1:offset.SelectedIndex==2?1:0);
+ Need(a+2*d>0&&b+2*d>0,L("Fresa troppo grande","Tool too large"));
+ var path=new List<PointF>();
+ if(shape.SelectedIndex==0)path.AddRange(new[]{new PointF(-d,-d),new PointF(a+d,-d),new PointF(a+d,b+d),new PointF(-d,b+d),new PointF(-d,-d)});
+ else{int segments=Math.Max(120,(int)Math.Ceiling(Math.PI*Math.Sqrt((a/2+d)/.01)));for(int i=0;i<segments;i++){double t=i*Math.PI*2/segments;path.Add(new PointF(a/2+(a/2+d)*(float)Math.Cos(t),a/2+(a/2+d)*(float)Math.Sin(t)));}path.Add(path[0]);}
+ Generate(new List<List<PointF>>{path});}
+
  bool en;
  string L(string a,string b){return en?b:a;}
  FlowLayoutPanel side=new FlowLayoutPanel();
@@ -23,7 +104,7 @@ class Studio:Form {
  Label stat=new Label();
  TrackBar seek=new TrackBar();
  TextBox words=new TextBox();
- ComboBox fonts=new ComboBox();
+ ComboBox fonts=new NightBox();
  NumericUpDown width,spacing,depth,safe,feed,plunge,diam,threshold;
  CheckBox cut=new CheckBox();
  Button save;
@@ -45,30 +126,40 @@ class Studio:Form {
  NumericUpDown Field(string s,decimal value,decimal lo,decimal hi,int digits){
  var p=new Panel{Width=273,Height=28,Margin=new Padding(3,1,3,1)};
  var n=new NumericUpDown{Minimum=lo,Maximum=hi,DecimalPlaces=digits,Increment=digits==0?1M:0.01M,Value=value,Width=102,Dock=DockStyle.Right,BackColor=ink,ForeColor=white};
- p.Controls.Add(new Label{Text=s,Width=169,Height=26,TextAlign=ContentAlignment.MiddleLeft});p.Controls.Add(n);side.Controls.Add(p);n.ValueChanged+=(o,e)=>ResetPath();return n;}
+ p.Controls.Add(new Label{Text=s,Width=169,Height=26,TextAlign=ContentAlignment.MiddleLeft});n.Controls[0].Paint+=(o,e)=>{var c=(Control)o;e.Graphics.Clear(navy);int x=c.Width/2;foreach(int k in new[]{-1,1}){int y=c.Height/2+k*c.Height/4;e.Graphics.FillPolygon(Brushes.Aquamarine,new[]{new Point(x-3,y-k),new Point(x+3,y-k),new Point(x,y+2*k)});}};p.Controls.Add(n);side.Controls.Add(p);n.ValueChanged+=(o,e)=>ResetPath();return n;}
  void ResetPath(){output="";pts.Clear();save.Enabled=false;stat.Text=L("Genera o apri un percorso","Generate or open a path");seek.Maximum=0;canvas.Invalidate();}
  public Studio(bool english){
- en=english;Text="MyMiniCNC Studio   /   0.2.0   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Text="MyMiniCNC Studio   /   0.3.0   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=61,BackColor=navy,Padding=new Padding(9,8,0,0),AutoScroll=true,WrapContents=false};
  top.Controls.Add(new Label{Text="◈  MyMiniCNC",Font=new Font("Segoe UI",13,FontStyle.Bold),ForeColor=mint,Width=209,Height=39,TextAlign=ContentAlignment.MiddleLeft});
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
  top.Controls.Add(Btn(en?"IT":"EN",()=>{if(MessageBox.Show(L("Riavviare in inglese? Salva prima i percorsi.","Restart in Italian? Save your paths first."),Text,MessageBoxButtons.YesNo)==DialogResult.Yes){Process.Start(Application.ExecutablePath,en?"it":"en");Close();}},false));
  save=Btn(L("Esporta .nc","Export .nc"),Export,true);top.Controls.Add(save);
  side.Dock=DockStyle.Left;side.Width=318;side.Padding=new Padding(12,5,0,12);side.BackColor=navy;side.FlowDirection=FlowDirection.TopDown;side.WrapContents=false;side.AutoScroll=true;
- Title(L("01    TESTO E IMMAGINI","01    TEXT & IMAGES"));words.Width=272;words.Text="MyMiniCNC";words.MaxLength=50;side.Controls.Add(words);
+ InitTools();Dark(words);Dark(fonts);words.Width=272;words.Text="MyMiniCNC";words.MaxLength=50;side.Controls.Add(words);
  fonts.Width=272;fonts.DropDownStyle=ComboBoxStyle.DropDownList;foreach(var f in FontFamily.Families)if(f.IsStyleAvailable(FontStyle.Regular))fonts.Items.Add(f.Name);fonts.SelectedItem="Arial";if(fonts.SelectedIndex<0)fonts.SelectedIndex=0;side.Controls.Add(fonts);
  width=Field(L("Larghezza mm","Width mm"),80,1,1000,1);spacing=Field(L("Passo righe mm","Line pitch mm"),0.25M,0.02M,5,2);threshold=Field(L("Soglia","Threshold"),150,1,254,0);
- var row=new FlowLayoutPanel{Width=280,Height=46,WrapContents=false};row.Controls.Add(Btn(L("Incidi testo","Engrave text"),TextPath,true));row.Controls.Add(Btn(L("Immagine","Image"),ImagePath,false));side.Controls.Add(row);
- Title("02    PCB  /  GERBER");diam=Field(L("Diametro reale mm","Effective Ø mm"),0.2M,0.1M,3,2);
+ 
+ SelectBox(shape,L("Rettangolo","Rectangle"),L("Cerchio · larghezza = Ø","Circle · width = Ø"));SelectBox(offset,L("Centro linea","Centerline"),L("Interno","Inside"),L("Esterno","Outside"));high=Field(L("Altezza mm","Height mm"),40,1,1000,1);
  var pcb=new FlowLayoutPanel{Width=280,Height=46};pcb.Controls.Add(Btn("Gerber…",Gerber,false));pcb.Controls.Add(Btn(L("Esempio","Example"),()=>{ResetPath();Board(Example);},false));side.Controls.Add(pcb);
- Title(L("03    PARAMETRI COMUNI","03    COMMON SETTINGS"));safe=Field(L("Z libera mm","Clearance mm"),5,0.5M,100,2);depth=Field(L("Profondità mm","Depth mm"),0.1M,0.01M,5,2);feed=Field("XY mm/min",300,1,10000,0);plunge=Field("Z mm/min",60,1,2000,0);
- cut.Text=L("Incisione reale · singola passata","Real cut · single pass");cut.AutoSize=true;cut.ForeColor=Color.Orange;side.Controls.Add(cut);
+ Title(L("03   LAVORAZIONE","03   MACHINING"));step=Field(L("Max per passata","Max per pass"),.1M,.01M,5,2);safe=Field(L("Z libera mm","Clearance mm"),5,0.5M,100,2);depth=Field(L("Profondità mm","Depth mm"),0.1M,0.01M,5,2);feed=Field("XY mm/min",300,1,10000,0);plunge=Field("Z mm/min",60,1,2000,0);
+ cut.Text=L("Abilita taglio reale","Enable real cutting");cut.AutoSize=true;cut.ForeColor=Color.Orange;side.Controls.Add(cut);
  side.Controls.Add(new Label{Width=270,Height=90,Text=L("Predefinito: prova a vuoto a Z libera. Valori di esempio. Mandrino manuale. Rigenera dopo ogni modifica.","Default: dry run at clearance. Sample values. Manual spindle. Regenerate after each change.")});
  cut.CheckedChanged+=(o,e)=>ResetPath();words.TextChanged+=(o,e)=>ResetPath();fonts.SelectedIndexChanged+=(o,e)=>ResetPath();
  var mid=new Panel{Dock=DockStyle.Fill,Padding=new Padding(16)};
  stat.Dock=DockStyle.Bottom;stat.Height=58;stat.TextAlign=ContentAlignment.MiddleLeft;seek.Dock=DockStyle.Bottom;seek.TickStyle=TickStyle.None;seek.ValueChanged+=(o,e)=>canvas.Invalidate();
  var cap=new Label{Dock=DockStyle.Top,Height=38,Text=L("VISTA XY    /    Verde  ·  avanzamento      Arancio  ·  rapido      Bianco  ·  posizione","XY VIEW    /    Green  ·  feed      Orange  ·  rapid      White  ·  position"),ForeColor=mint};
  canvas.Dock=DockStyle.Fill;canvas.Paint+=(o,e)=>Draw(e.Graphics);mid.Controls.Add(canvas);mid.Controls.Add(cap);mid.Controls.Add(seek);mid.Controls.Add(stat);
+ 
+ var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else Contour();},true);
+ side.Controls.Add(go);side.Controls.SetChildIndex(go,2);side.Controls.SetChildIndex(pcb,3);
+ Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();words.Visible=fonts.Visible=i==0;width.Parent.Visible=i!=2;spacing.Parent.Visible=threshold.Parent.Visible=i<2;
+ pcb.Visible=i==2;go.Visible=i!=2;go.Text=i==0?L("Genera testo","Generate text"):i==1?L("Carica immagine","Load image"):L("Genera contorno","Generate contour");
+ shape.Visible=offset.Visible=i==3;high.Parent.Visible=i==3&&shape.SelectedIndex==0;
+ cut.Checked=false;ResetPath();side.ResumeLayout();};
+ operation.SelectedIndexChanged+=(o,e)=>{show();if(operation.SelectedIndex==2)tools.SelectedIndex=0;else if(tools.SelectedIndex==0)tools.SelectedIndex=1;};
+ shape.SelectedIndexChanged+=(o,e)=>show();offset.SelectedIndexChanged+=(o,e)=>ResetPath();
+ tools.SelectedIndexChanged+=(o,e)=>ApplyTool();RefreshTools(1);show();
  Controls.Add(mid);Controls.Add(side);Controls.Add(top);ResetPath();TextPath();}
  void Draw(Graphics g){
  int w=canvas.Width,h=canvas.Height;g.Clear(ink);
@@ -99,14 +190,19 @@ class Studio:Form {
  void Generate(List<List<PointF>> paths){
  Need(paths.Count>0,L("Nessun percorso","No path"));string z=F((double)safe.Value);
  StringBuilder b=new StringBuilder("G21 G90 G17 G94 G54\nM5\nG0 Z"+z+"\n");
- foreach(var path in paths){
+ decimal rate=decimal.Round(rpm.Value*teeth.Value*chip.Value,0);
+ if(cut.Checked){Need(feed.Value==rate&&rate>=1&&rate<=10000,L("Completa RPM e mm/dente. XY valido da 1 a 10000 mm/min.","Set RPM and chip load. XY must be 1 to 10000 mm/min."));
+ Need(operation.SelectedIndex!=2||depth.Value<=step.Value,L("PCB: una sola passata, verifica diametro effettivo.","PCB: single pass, verify effective width."));}
+ int count=cut.Checked?(int)decimal.Ceiling(depth.Value/step.Value):1;
+ Need(paths.Sum(v=>(long)v.Count+2)*count<119990,"Max 120000");
+ for(int pass=1;pass<=count;pass++)foreach(var path in paths){
  for(int i=0;i<path.Count;i++){
  b.AppendLine((i==0?"G0":"G1")+" X"+F(path[i].X)+" Y"+F(path[i].Y)+(i==0?"":" F"+feed.Value));
- if(i==0&&cut.Checked)b.AppendLine("G1 Z-"+F((double)depth.Value)+" F"+plunge.Value);}
+ if(i==0&&cut.Checked)b.AppendLine("G1 Z-"+F((double)Math.Min(depth.Value,step.Value*pass))+" F"+plunge.Value);}
  b.AppendLine("G0 Z"+z);Need(b.Length<3000000,L("Troppi segmenti","Too many segments"));}
  b.AppendLine("M5\nM30");string code=b.ToString();Parse(code);output=code;save.Enabled=true;}
  void Export(){if(output=="")return;
- if(MessageBox.Show(L("G54, Z0 sulla superficie. M5 iniziale e finale, nessun M3. Verifica mandrino, utensile, quote, staffe e limiti. Simula separatamente e prova a vuoto. Esportare?","G54, surface Z0. M5 at start and end, no M3. Check spindle, tool, offsets, clamps and limits. Simulate independently and dry run. Export?"),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+ if(MessageBox.Show("Ø "+diam.Value+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+L("G54, Z0 sulla superficie. M5 iniziale e finale, nessun M3. Verifica mandrino, utensile, quote, staffe e limiti. Simula separatamente e prova a vuoto. Esportare?","G54, surface Z0. M5 at start and end, no M3. Check spindle, tool, offsets, clamps and limits. Simulate independently and dry run. Export?"),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
  using(var d=new SaveFileDialog{Filter="G-code|*.nc",FileName=cut.Checked?"studio-cut.nc":"studio-dry.nc"})if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,output,Encoding.ASCII);}
  void TextPath(){ResetPath();Need(words.Text.Trim().Length>0,"Text?");
  using(var font=new Font(fonts.Text,120,FontStyle.Regular,GraphicsUnit.Pixel))
@@ -188,7 +284,7 @@ M02*";
  void Calc(){
  using(var f=new Form{Text=L("Avanzamento","Feed calculator"),ClientSize=new Size(390,300),StartPosition=FormStartPosition.CenterParent,BackColor=navy,ForeColor=white,Font=Font}){
  var input=new TextBox[3];var answer=new Label{Left=20,Top=174,Width=340,Height=110,ForeColor=mint};
- for(int i=0;i<3;i++){f.Controls.Add(new Label{Left=20,Top=24+45*i,Width=175,Text=new[]{"RPM",L("Taglienti","Flutes"),L("mm per dente","mm per tooth")}[i]});input[i]=new TextBox{Left=205,Top=22+45*i,Width=150};f.Controls.Add(input[i]);}
+ for(int i=0;i<3;i++){f.Controls.Add(new Label{Left=20,Top=24+45*i,Width=175,Text=new[]{"RPM",L("Taglienti","Flutes"),L("mm per dente","mm per tooth")}[i]});input[i]=new TextBox{BackColor=ink,ForeColor=white,Left=205,Top=22+45*i,Width=150};f.Controls.Add(input[i]);}
  foreach(var box in input)box.TextChanged+=(o,e)=>{answer.Text="—";try{var v=input.Select(t=>N(t.Text.Replace(',','.'))).ToArray();if(v.All(n=>n>0)&&v[1]==Math.Floor(v[1]))answer.Text=F(v[0]*v[1]*v[2])+" mm/min\n"+L("Usa i dati del produttore dell’utensile.","Use the tool manufacturer's data.");}catch(FormatException){}catch(Exception){answer.Text="—";}};
  f.Controls.Add(answer);f.ShowDialog(this);}}
  void HelpDesk(){
@@ -208,9 +304,13 @@ M02*";
  link(L("Segnala un problema","Report issue"),"https://github.com/Swisusto/MyMiniCNC_Studio/issues");
  link("info@myminicnc.it","mailto:info@myminicnc.it");link("PayPal","https://myminicnc.it/dona.php");
  f.Controls.Add(t);f.Controls.Add(p);f.ShowDialog(this);}}
- const string Italian=@"MYMINICNC STUDIO   /   BETA 0.2   /   MIT
+ const string Italian=@"MYMINICNC STUDIO   /   BETA 0.3   /   MIT
 
 L’app gratuita funziona offline. I pulsanti qui sotto aprono risorse online. Per costruire la fresatrice apri Progetto CNC, acquista il pacchetto digitale e scaricalo dai tuoi acquisti su Cults3D. Componenti fisici esclusi.
+
+UTENSILI E CONTORNI
+Scegli una lavorazione e un profilo. I modelli sono esempi. Imposta il diametro effettivo alla profondità di lavoro, taglienti, RPM e mm/dente secondo il produttore per il materiale. XY = RPM × taglienti × mm/dente. Imposta separatamente affondo Z, profondità e passata. Gestisci utensili salva i valori correnti per materiale. Il programma non imposta i giri del mandrino.
+Per i contorni usa frese cilindriche. Origine nell’angolo inferiore sinistro della figura nominale. L’esterno usa anche coordinate negative. Cerchi approssimati con segmenti. Nessun ponte di tenuta. Il passo righe è indipendente dal diametro.
 
 01   TESTO E IMMAGINI
 Scegli un font installato o un’immagine PNG, JPEG o BMP. Le aree scure vengono incise a righe. La larghezza include i margini. Cambia soglia o passo e rigenera. Salva prima di cambiare sorgente o lingua.
@@ -222,10 +322,14 @@ Importa un solo strato di rame Gerber metrico positivo con margine dagli assi e 
 Apri un .nc con G21 G90 espliciti e movimenti lineari G0/G1. Il cursore mostra i passi da un’origine iniziale presunta X0 Y0 Z0. Le dimensioni includono i rapidi. Nessuna simulazione di urti, asportazione o mandrino.
 
 04   ESPORTAZIONE
-Prima prova a vuoto a quota libera. G54, Z0 sulla superficie. Testo e immagini partono dal bordo inferiore sinistro del riquadro. PCB mantiene l’origine Gerber. Una sola passata. M5 iniziale e finale, nessun M3. Solo mandrino indipendente manuale per taglio reale. Verifica quote, limiti, staffaggi, utensile e avanzamenti con simulazione indipendente e prova a vuoto sorvegliata. Nessun comando inviato alla macchina.";
- const string English=@"MYMINICNC STUDIO   /   BETA 0.2   /   MIT
+Prima prova a vuoto a quota libera. G54, Z0 sulla superficie. Testo e immagini partono dal bordo inferiore sinistro del riquadro. PCB mantiene l’origine Gerber. Passate multiple per testo, immagini e contorni. PCB a passata singola. M5 iniziale e finale, nessun M3. Solo mandrino indipendente manuale per taglio reale. Verifica quote, limiti, staffaggi, utensile e avanzamenti con simulazione indipendente e prova a vuoto sorvegliata. Nessun comando inviato alla macchina.";
+ const string English=@"MYMINICNC STUDIO   /   BETA 0.3   /   MIT
 
 The free app runs offline. Links below open online resources. To build the CNC, open CNC plans and download the digital project from your Cults3D purchases after checkout. Hardware sold separately.
+
+TOOLS AND CONTOURS
+Choose operation and profile. Templates are examples. Set effective diameter, flutes, RPM and chip load from manufacturer data for your material. XY = RPM × flutes × chip load. Set plunge, depth and step separately. Manage tools saves current values by material. Spindle speed is not controlled.
+Use cylindrical cutters for contours. Origin at nominal lower left. Outside offsets use negative coordinates. Segmented circles. No tabs. Raster pitch is independent of diameter.
 
 01   TEXT AND IMAGES
 Choose an installed font or PNG, JPEG or BMP. Dark areas become horizontal engraving passes. Width includes margins. Change threshold or pitch and regenerate. Save before changing source or language.
@@ -237,15 +341,21 @@ Single positive metric copper Gerber layer, positive coordinates with margin fro
 Open .nc files with explicit G21 G90 and G0/G1 moves. Slider starts at assumed X0 Y0 Z0. Bounds include rapids. No collision, material removal or spindle simulation.
 
 04   EXPORT
-Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame origin for images and text. PCB retains Gerber origin. Single pass. Initial and final M5, no M3. Independent manual spindle only for cutting. Check offsets, clamps, limits, cutter and feeds in independent simulation and supervised dry run. No machine commands sent.";
+Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame origin for images and text. PCB retains Gerber origin. Multiple passes except PCB. Initial and final M5, no M3. Independent manual spindle only for cutting. Check offsets, clamps, limits, cutter and feeds in independent simulation and supervised dry run. No machine commands sent.";
  [STAThread] static int Main(string[] args){
  Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
- bool test=args.Contains("--test");
+ bool test=testing=args.Contains("--test");
  try{using(var app=new Studio(args.Contains("en"))){
  if(test){
  Need(app.output.Contains("G0 Z5")&&!app.output.Contains("Z-"),"dry");
- app.Show();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview.png"));}
- app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.1"),"cut");
+ app.Show();app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview.png"));}
+ app.library=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"profile-test.tsv");
+ app.records.Add(new[]{"Test","Demo","2","2","10000","0.02","55","0.23","0.1","0.3","5"});
+ app.StoreRecords();app.StoreRecords();var saved=File.ReadAllLines(app.library);Need(saved.Length==1,"save");
+ File.Delete(app.library);Directory.Delete(Path.GetDirectoryName(app.library));app.records[3]=saved[0].Split('\t');app.RefreshTools(3);Need(app.feed.Value==400&&app.diam.Value==2&&app.plunge.Value==55,"load");app.tools.SelectedIndex=1;
+ app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
+ app.shape.SelectedIndex=1;app.Contour();Need(app.pts.Count>100,"circle");
+ app.operation.SelectedIndex=0;app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
  bool reject=false;try{app.Parse("G21 G90\nG2 X1");}catch{reject=true;}Need(reject,"arc");
  app.Parse("G21 G90\nG0 X2 Y3\nG1 X50 Y20");Need(app.x1==50&&app.y1==20,"bounds");
  return 0;}
