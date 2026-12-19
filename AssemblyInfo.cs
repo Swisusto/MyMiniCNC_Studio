@@ -2,6 +2,6 @@ using System.Reflection;
 [assembly: AssemblyTitle("MyMiniCNC Studio")]
 [assembly: AssemblyProduct("MyMiniCNC Studio")]
 [assembly: AssemblyCompany("MyMiniCNC")]
-[assembly: AssemblyVersion("0.5.3.0")]
-[assembly: AssemblyFileVersion("0.5.3.0")]
+[assembly: AssemblyVersion("0.5.4.0")]
+[assembly: AssemblyFileVersion("0.5.4.0")]
 [assembly: AssemblyDescription("Offline 2D CNC CAM and G-code preview")]

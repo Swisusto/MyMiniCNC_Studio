@@ -31,6 +31,41 @@ class NightBox:ComboBox {
  using(var p=new Pen(Focused?Color.Aquamarine:Color.SlateGray))g.DrawRectangle(p,0,0,Width-1,Height-1);
  }}}
 }
+// Keep the native scrolling/keyboard/focus behavior in the viewport. The native
+// scrollbar lives outside the clipped viewport; this themed control mirrors it.
+class NightScrollBar:Control {
+ readonly ScrollableControl owner;
+ readonly Timer syncTimer;
+ bool dragging,hover;int grab,previousOffset=-1,previousMax=-1,previousHeight=-1;
+ public NightScrollBar(ScrollableControl scroll,string name){
+  owner=scroll;AccessibleName=name;AccessibleRole=AccessibleRole.ScrollBar;TabStop=true;Dock=DockStyle.Right;
+  Width=Math.Max(16,SystemInformation.VerticalScrollBarWidth);
+  BackColor=Color.FromArgb(21,36,49);ForeColor=Color.FromArgb(89,128,146);
+  SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
+  owner.Scroll+=(o,e)=>Sync();owner.Layout+=(o,e)=>Sync();owner.SizeChanged+=(o,e)=>Sync();
+  syncTimer=new Timer{Interval=120};syncTimer.Tick+=(o,e)=>Sync();
+ }
+ protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);syncTimer.Start();}
+ protected override void OnHandleDestroyed(EventArgs e){syncTimer.Stop();base.OnHandleDestroyed(e);}
+ protected override void Dispose(bool disposing){if(disposing)syncTimer.Dispose();base.Dispose(disposing);}
+ public int MaximumOffset{get{return owner.VerticalScroll.Visible?Math.Max(0,owner.VerticalScroll.Maximum-owner.VerticalScroll.LargeChange+1):0;}}
+ public int Offset{get{return Math.Max(0,-owner.AutoScrollPosition.Y);}}
+ void Sync(){int offset=Offset,max=MaximumOffset,h=owner.ClientSize.Height;if(offset!=previousOffset||max!=previousMax||h!=previousHeight){previousOffset=offset;previousMax=max;previousHeight=h;Invalidate();}}
+ Rectangle Thumb(){int max=MaximumOffset,track=Math.Max(1,Height-8),visible=Math.Max(1,owner.ClientSize.Height);int h=max==0?track:Math.Min(track,Math.Max(28,(int)Math.Round(track*visible/(double)(visible+max))));int y=4+(max==0?0:(int)Math.Round(Math.Min(1,Offset/(double)max)*(track-h)));return new Rectangle(3,y,Math.Max(1,Width-6),h);}
+ public void ScrollTo(int value){if(owner.IsDisposed)return;owner.AutoScrollPosition=new Point(Math.Max(0,-owner.AutoScrollPosition.X),Math.Max(0,Math.Min(MaximumOffset,value)));Sync();Invalidate();}
+ protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);e.Graphics.Clear(BackColor);if(MaximumOffset>0){using(var b=new SolidBrush(dragging?Color.FromArgb(100,231,196):hover||Focused?Color.FromArgb(110,153,167):ForeColor))e.Graphics.FillRectangle(b,Thumb());}if(Focused){using(var p=new Pen(Color.FromArgb(100,231,196)))e.Graphics.DrawRectangle(p,0,0,Math.Max(0,Width-1),Math.Max(0,Height-1));}}
+ protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
+ protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;Invalidate();}
+ protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button!=MouseButtons.Left||MaximumOffset==0)return;Focus();var t=Thumb();if(t.Contains(e.Location)){dragging=true;grab=e.Y-t.Y;Capture=true;}else ScrollTo(Offset+(e.Y<t.Top?-1:1)*Math.Max(40,owner.ClientSize.Height-24));Invalidate();}
+ protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(dragging){var t=Thumb();int travel=Math.Max(1,Height-8-t.Height);ScrollTo((int)Math.Round((e.Y-grab-4)/(double)travel*MaximumOffset));}}
+ protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;Invalidate();}
+ protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){dragging=false;Invalidate();}}
+ protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);ScrollTo(Offset-e.Delta/120*54);}
+ protected override bool IsInputKey(Keys k){switch(k&Keys.KeyCode){case Keys.Up:case Keys.Down:case Keys.PageUp:case Keys.PageDown:case Keys.Home:case Keys.End:return true;default:return base.IsInputKey(k);}}
+ protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);int val=Offset;switch(e.KeyCode){case Keys.Up:val-=28;break;case Keys.Down:val+=28;break;case Keys.PageUp:val-=owner.ClientSize.Height;break;case Keys.PageDown:val+=owner.ClientSize.Height;break;case Keys.Home:val=0;break;case Keys.End:val=MaximumOffset;break;default:return;}ScrollTo(val);e.Handled=true;}
+ protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+ protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+}
 class Studio:Form {
  static CultureInfo ci=CultureInfo.InvariantCulture;
  static Color ink=Color.FromArgb(14,24,34), navy=Color.FromArgb(26,43,58), mint=Color.FromArgb(100,231,196), white=Color.WhiteSmoke;
@@ -488,7 +523,8 @@ class Studio:Form {
  static bool SkippedVersion(string path,Version v){try{return v!=null&&File.Exists(path)&&File.ReadAllText(path).Trim()==v.ToString(3);}catch{return false;}}
  static void SaveSkippedVersion(string path,Version v){Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,v.ToString(3));}
  FlowLayoutPanel headerCommands;
- Button updateCheck,updateDownload,updateDismiss;
+ NightScrollBar sideScroll;
+ Button versionButton,updateCheck,updateDownload,updateDismiss;
  Label updateStatus,updateNotes;
  Panel updateBanner;
  Version offeredVersion;
@@ -531,8 +567,8 @@ class Studio:Form {
  }
  FlowLayoutPanel CreateUpdateControls(){
   var bar=new FlowLayoutPanel{Dock=DockStyle.Right,Width=191,BackColor=navy,Padding=new Padding(6,8,2,0),WrapContents=false,AutoScroll=false};
-  var v=Btn("v"+InstalledVersion.ToString(3)+" · "+EditionKey,ShowUpdateOptions,false);v.AccessibleName=L("Versione e preferenze aggiornamenti","Version and update preferences");
-  updateCheck=Btn("↻",()=>CheckUpdates(true),false);updateCheck.AccessibleName=L("Verifica aggiornamenti","Check for updates");updateCheck.Font=new Font(Font.FontFamily,15,FontStyle.Bold);updateCheck.Width=42;
+  var v=Btn("v"+InstalledVersion.ToString(3)+" · "+EditionKey,ShowUpdateOptions,false);versionButton=v;v.AutoSize=false;v.Size=new Size(126,36);v.Margin=new Padding(3);v.AccessibleName=L("Versione e preferenze aggiornamenti","Version and update preferences");
+  updateCheck=Btn("↻",()=>CheckUpdates(true),false);updateCheck.AccessibleName=L("Verifica aggiornamenti","Check for updates");updateCheck.Font=new Font(Font.FontFamily,15,FontStyle.Bold);updateCheck.AutoSize=false;updateCheck.Padding=new Padding(0);updateCheck.Size=new Size(42,36);updateCheck.Margin=new Padding(3);
   var tooltip=new ToolTip();tooltip.SetToolTip(updateCheck,L("Verifica aggiornamenti","Check for updates"));tooltip.SetToolTip(v,L("Versione e preferenze","Version and preferences"));bar.Disposed+=(o,e)=>tooltip.Dispose();
   bar.Controls.Add(v);bar.Controls.Add(updateCheck);return bar;
  }
@@ -568,7 +604,7 @@ class Studio:Form {
   app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.3   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.4   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -576,7 +612,12 @@ class Studio:Form {
  if(!IsProEdition)top.Controls.Add(Btn(L("Scopri PRO","Explore PRO"),()=>Process.Start("https://myminicnc.it/studio-pro"+(en?"-en":"")+".php"),false));
  top.Controls.Add(Btn(en?"IT":"EN",()=>{if(MessageBox.Show(L("Riavviare in inglese? Salva prima i percorsi.","Restart in Italian? Save your paths first."),Text,MessageBoxButtons.YesNo)==DialogResult.Yes){SaveLanguage(!en);Process.Start(Application.ExecutablePath,en?"it":"en");Close();}},false));
  save=Btn(L("Esporta .nc","Export .nc"),Export,true);top.Controls.Add(save);
- side.Dock=DockStyle.Left;side.Width=318;side.Padding=new Padding(12,5,0,12);side.BackColor=navy;side.FlowDirection=FlowDirection.TopDown;side.WrapContents=false;side.AutoScroll=true;
+ var sideHost=new Panel{Dock=DockStyle.Left,Width=318,BackColor=navy};
+ var sideViewport=new Panel{Dock=DockStyle.Fill,BackColor=navy};
+ side.Dock=DockStyle.None;side.Location=Point.Empty;side.Padding=new Padding(12,5,0,12);side.BackColor=navy;side.FlowDirection=FlowDirection.TopDown;side.WrapContents=false;side.AutoScroll=true;
+ sideScroll=new NightScrollBar(side,L("Scorri parametri lavorazione","Scroll machining settings"));
+ sideViewport.Controls.Add(side);sideHost.Controls.Add(sideViewport);sideHost.Controls.Add(sideScroll);
+ Action fitSide=()=>{side.Size=new Size(sideViewport.ClientSize.Width+SystemInformation.VerticalScrollBarWidth,sideViewport.ClientSize.Height);};sideViewport.SizeChanged+=(o,e)=>fitSide();fitSide();
  InitTools();Dark(words);Dark(fonts);words.Width=272;words.Text="MyMiniCNC";words.MaxLength=50;side.Controls.Add(words);
  fonts.Width=272;fonts.DropDownStyle=ComboBoxStyle.DropDownList;foreach(var f in FontFamily.Families)if(f.IsStyleAvailable(FontStyle.Regular))fonts.Items.Add(f.Name);fonts.SelectedItem="Arial";if(fonts.SelectedIndex<0)fonts.SelectedIndex=0;side.Controls.Add(fonts);
  width=Field(L("Larghezza mm","Width mm"),80,1,1000,1);spacing=Field(L("Passo righe mm","Line pitch mm"),0.25M,0.02M,5,2);threshold=Field(L("Soglia","Threshold"),150,1,254,0);
@@ -613,7 +654,7 @@ class Studio:Form {
  var titleBar=new Panel{Dock=DockStyle.Top,Height=50,BackColor=navy};titleBar.Controls.Add(brand);titleBar.Controls.Add(CreateUpdateControls());headerBar.Controls.Add(top);headerBar.Controls.Add(titleBar);
  Action fitHeader=()=>{int used=top.Padding.Horizontal;foreach(Control c in top.Controls)used+=Math.Max(c.Width,c.GetPreferredSize(Size.Empty).Width)+c.Margin.Horizontal;int h=used>headerBar.ClientSize.Width?151:105;if(headerBar.Height!=h)headerBar.Height=h;};
  headerBar.ClientSizeChanged+=(o,e)=>fitHeader();top.Layout+=(o,e)=>fitHeader();
- Controls.Add(mid);Controls.Add(side);Controls.Add(CreateUpdateBanner());Controls.Add(headerBar);Controls.Add(support);ResetPath();TextPath();
+ Controls.Add(mid);Controls.Add(sideHost);Controls.Add(CreateUpdateBanner());Controls.Add(headerBar);Controls.Add(support);ResetPath();TextPath();
  Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing&&!WizardSeen(wizardMarker))BeginInvoke((Action)(()=>{try{ShowWizard();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
  void Draw(Graphics g){
  int w=canvas.Width,h=canvas.Height;g.Clear(ink);
@@ -833,7 +874,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.tools.SelectedIndex=1;Need(app.diam.Value==3.175M&&!app.approved.Enabled,"tool selection");
  app.cut.Checked=true;bool blocked=false;try{app.Contour();}catch{blocked=true;}Need(blocked,"demo cannot cut");app.cut.Checked=false;
  app.ApplyWizard(0,1,true);app.width.Value=80;app.TextPath();
- app.Show();app.Refresh();Application.DoEvents();var originalSize=app.Size;app.Size=new Size(880,700);app.PerformLayout();Application.DoEvents();foreach(Control cmd in app.headerCommands.Controls)Need(app.headerCommands.ClientRectangle.Contains(cmd.Bounds),"toolbar command fits: "+cmd.Text);app.Size=originalSize;app.PerformLayout();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
+ app.Show();app.Refresh();Application.DoEvents();var originalSize=app.Size;app.Size=new Size(880,700);app.PerformLayout();Application.DoEvents();foreach(Control cmd in app.headerCommands.Controls)Need(app.headerCommands.ClientRectangle.Contains(cmd.Bounds),"toolbar command fits: "+cmd.Text);Need(app.versionButton.Height==app.updateCheck.Height&&app.versionButton.Top==app.updateCheck.Top,"matching update button heights and alignment");Need(app.sideScroll.MaximumOffset>0,"scrolling available");app.sideScroll.ScrollTo(app.sideScroll.MaximumOffset);Application.DoEvents();Need(app.sideScroll.Offset>0&&Math.Abs(app.sideScroll.Offset-app.sideScroll.MaximumOffset)<=2,"dark scrollbar reaches bottom");app.sideScroll.ScrollTo(0);Application.DoEvents();Need(app.sideScroll.Offset==0,"dark scrollbar returns to top");app.Size=originalSize;app.PerformLayout();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
  app.SetUpdateStatus(new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1),app.L("Novità di esempio\n• Miglioramenti al controllo versioni","Example release notes\n• Improved version checks"),true,false);app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"updates-"+label+".png"));}app.SetUpdateStatus(null,null,false,true);
   app.words.Text="B";app.width.Value=60;app.TextPath();Need(app.lastLoops==3,"B rings "+app.lastLoops);
  if(args.Contains("--sample"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"B-dry.nc"),app.output);app.loops.SelectedIndex=2;app.TextPath();Need(app.lastLoops==2,"B holes");

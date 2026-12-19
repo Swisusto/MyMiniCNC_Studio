@@ -13,7 +13,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: studio-053-release
+  group: studio-054-release
   cancel-in-progress: false
 jobs:
   package:
@@ -27,7 +27,7 @@ jobs:
           ./build.cmd
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
           if (!(Test-Path MyMiniCNC-Studio.exe)) { throw 'Missing executable' }
-          if ((Get-Item MyMiniCNC-Studio.exe).VersionInfo.FileVersion -ne '0.5.3.0') { throw 'Incorrect version' }
+          if ((Get-Item MyMiniCNC-Studio.exe).VersionInfo.FileVersion -ne '0.5.4.0') { throw 'Incorrect version' }
       - name: Test CAM, wizard, materials and screenshots in both languages
         shell: pwsh
         run: |
@@ -68,7 +68,7 @@ jobs:
           Copy-Item wizard-*.png,preview-*.png,updates-*.png dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: studio-0.5.3-windows
+          name: studio-0.5.4-windows
           path: dist/*
       - name: Publish verified beta
         if: github.ref == 'refs/heads/main'
@@ -76,12 +76,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.5.3 *> $null
-          if ($LASTEXITCODE -eq 0) { throw 'v0.5.3 already exists; do not overwrite published files' }
-          gh release create v0.5.3 --target $env:GITHUB_SHA --draft --prerelease --title "MyMiniCNC Studio v0.5.3 · Windows beta" --notes-file RELEASE-0.5.3.md
+          gh release view v0.5.4 *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'v0.5.4 already exists; do not overwrite published files' }
+          gh release create v0.5.4 --target $env:GITHUB_SHA --draft --prerelease --title "MyMiniCNC Studio v0.5.4 · Windows beta" --notes-file RELEASE-0.5.4.md
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
           $assets = @(Get-ChildItem dist -File | ForEach-Object { $_.FullName })
-          gh release upload v0.5.3 @assets
+          gh release upload v0.5.4 @assets
           if ($LASTEXITCODE -ne 0) { throw 'Release asset upload failed' }
-          gh release edit v0.5.3 --draft=false --prerelease
+          gh release edit v0.5.4 --draft=false --prerelease
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
