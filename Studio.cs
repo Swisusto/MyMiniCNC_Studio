@@ -454,24 +454,43 @@ class Studio:Form {
   if(versions.Count!=2)throw new FormatException("Invalid update manifest");
   return versions[edition];
  }
- static Version FetchLatestVersion(){
-  // Fixed HTTPS origin and small, non-executable manifest. No remote URLs are trusted.
+ static string FetchUpdateText(string path,int limit){
+  // Both files contain text only, from fixed HTTPS paths. No remote URLs are trusted.
   System.Net.ServicePointManager.SecurityProtocol=(System.Net.SecurityProtocolType)3072;
-  var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://myminicnc.it/studio-versions.txt");
-  request.Method="GET";request.AllowAutoRedirect=false;request.Timeout=6000;request.ReadWriteTimeout=6000;
+  var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://myminicnc.it/"+path);
+  request.Method="GET";request.AllowAutoRedirect=false;request.Timeout=5000;request.ReadWriteTimeout=5000;
   request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
   request.UserAgent="MyMiniCNC-Studio-Updates";request.Accept="text/plain";
   using(var response=(System.Net.HttpWebResponse)request.GetResponse()){
-   if(response.StatusCode!=System.Net.HttpStatusCode.OK||response.ContentLength>2048)throw new IOException("Update manifest unavailable");
+   if(response.StatusCode!=System.Net.HttpStatusCode.OK||response.ContentLength>limit)throw new IOException("Update information unavailable");
    using(var stream=response.GetResponseStream())using(var bytes=new MemoryStream()){
     byte[] buffer=new byte[512];int read;
-    while((read=stream.Read(buffer,0,buffer.Length))>0){if(bytes.Length+read>2048)throw new IOException("Manifest too large");bytes.Write(buffer,0,read);}
-    return ParseUpdateManifest(Encoding.ASCII.GetString(bytes.ToArray()),EditionKey);
+    while((read=stream.Read(buffer,0,buffer.Length))>0){if(bytes.Length+read>limit)throw new IOException("Update information too large");bytes.Write(buffer,0,read);}
+    return new UTF8Encoding(false,true).GetString(bytes.ToArray());
    }
   }
  }
+ static string ParseUpdateNotes(string text,string edition,Version latest,bool english){
+  if(text==null||text.Length>4096||!(edition=="FREE"||edition=="PRO"))throw new FormatException("Invalid update notes");
+  var lines=text.Replace("\r","").Trim().Split('\n');
+  if(lines.Length!=7||lines[0]!="MYMINICNC-STUDIO-NOTES-1")throw new FormatException("Invalid update notes");
+  var entries=new Dictionary<string,string>(StringComparer.Ordinal);
+  foreach(var line in lines.Skip(1)){
+   int pos=line.IndexOf('=');if(pos<1)throw new FormatException("Invalid update notes");
+   string k=line.Substring(0,pos),v=line.Substring(pos+1);
+   if(!Regex.IsMatch(k,@"\A(FREE|PRO)(_(IT|EN))?\z")||v.Length==0||v.Length>320||v.Any(c=>Char.IsControl(c))||entries.ContainsKey(k))throw new FormatException("Invalid update notes");
+   entries.Add(k,v);
+  }
+  if(entries[edition]!=latest.ToString(3))throw new FormatException("Notes do not match version");
+  return entries[edition+(english?"_EN":"_IT")].Replace(" | ","\n• ");
+ }
+ string SkipPreference{get{return Path.Combine(Path.GetDirectoryName(UpdatePreference),"skip-version-v1.txt");}}
+ static bool SkippedVersion(string path,Version v){try{return v!=null&&File.Exists(path)&&File.ReadAllText(path).Trim()==v.ToString(3);}catch{return false;}}
+ static void SaveSkippedVersion(string path,Version v){Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,v.ToString(3));}
  Button updateCheck,updateDownload,updateDismiss;
- Label updateStatus;
+ Label updateStatus,updateNotes;
+ Panel updateBanner;
+ Version offeredVersion;
  bool updateBusy;
  string OfficialUpdatePage{get{return "https://myminicnc.it/"+(IsProEdition?"studio-pro":"studio-guide")+(en?"-en":"")+".php";}}
  void ShowUpdateOptions(){
@@ -479,56 +498,77 @@ class Studio:Form {
    var p=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};form.Controls.Add(p);
    p.Controls.Add(new Label{Width=420,Height=32,ForeColor=mint,Text=L("Versione installata: ","Installed version: ")+InstalledVersion.ToString(3)+" · "+EditionKey});
    var pref=new CheckBox{AutoSize=true,Text=L("Verifica la disponibilità all’avvio","Check for new versions at startup"),Checked=AutoCheckEnabled(UpdatePreference)};
-   p.Controls.Add(pref);p.Controls.Add(new Label{Width=425,Height=52,Text=L("La verifica consulta soltanto il numero di versione sul sito ufficiale. Nessuna installazione automatica.","The check only reads the version number from the official website. Nothing is installed automatically.")});
+   p.Controls.Add(pref);p.Controls.Add(new Label{Width=425,Height=52,Text=L("La verifica legge solo il numero di versione e le novità dal sito ufficiale. Nessuna installazione automatica.","The check only reads version information and release notes from the official website. Nothing is installed automatically.")});
    p.Controls.Add(Btn(L("Salva e chiudi","Save and close"),()=>{SaveAutoCheck(UpdatePreference,pref.Checked);form.Close();},true));
    form.ShowDialog(this);
   }
  }
- void SetUpdateStatus(Version latest,bool manual,bool failed){
-  bool newer=latest!=null&&latest.CompareTo(InstalledVersion)>0;
-  updateDownload.Visible=updateDismiss.Visible=newer;
-  updateStatus.ForeColor=newer?mint:white;
-  updateStatus.Text=newer?L("Nuova versione: ","New version: ")+latest.ToString(3)
-    :manual?(failed?L("Controllo non disponibile","Check unavailable"):L("Sei aggiornato","You are up to date")):"";
+ void SetUpdateStatus(Version latest,string notes,bool manual,bool failed){
+  bool newer=latest!=null&&latest.CompareTo(InstalledVersion)>0&&(manual||!SkippedVersion(SkipPreference,latest));
+  offeredVersion=newer?latest:null;
+  updateStatus.Text=newer?L("Nuova versione disponibile: ","New version available: ")+latest.ToString(3):"";
+  updateNotes.Text=newer?(String.IsNullOrWhiteSpace(notes)?L("Consulta le novità nella pagina di download ufficiale.","See what is new on the official download page."):"• "+notes):"";
+  updateBanner.Visible=newer;
   updateStatus.AccessibleName=updateStatus.Text;
+  if(manual&&!newer&&!testing)MessageBox.Show(failed?L("Impossibile verificare gli aggiornamenti. Puoi continuare a lavorare offline.","Could not check for updates. You can continue working offline."):L("Hai già la versione più recente.","You already have the latest version."),L("Aggiornamenti","Updates"),MessageBoxButtons.OK,MessageBoxIcon.Information);
  }
  void CheckUpdates(bool manual){
   if(updateBusy||testing)return;
-  updateBusy=true;updateCheck.Enabled=false;
-  if(manual)updateStatus.Text=L("Verifica in corso…","Checking…");
+  updateBusy=true;updateCheck.Enabled=false;updateCheck.Text="…";
+  bool english=en;
   System.Threading.ThreadPool.QueueUserWorkItem(_=>{
-   Version latest=null;try{latest=FetchLatestVersion();}catch{}
+   Version latest=null;string notes=null;try{
+    latest=ParseUpdateManifest(FetchUpdateText("studio-versions.txt",2048),EditionKey);
+    if(latest.CompareTo(InstalledVersion)>0&&(manual||!SkippedVersion(SkipPreference,latest))){
+     try{notes=ParseUpdateNotes(FetchUpdateText("studio-update-notes.txt",4096),EditionKey,latest,english);}catch{}
+    }
+   }catch{}
    try{if(IsDisposed||Disposing||!IsHandleCreated)return;
-    BeginInvoke((Action)(()=>{updateBusy=false;updateCheck.Enabled=true;SetUpdateStatus(latest,manual,latest==null);}));
+    BeginInvoke((Action)(()=>{updateBusy=false;updateCheck.Text="↻";updateCheck.Enabled=true;SetUpdateStatus(latest,notes,manual,latest==null);}));
    }catch(InvalidOperationException){}
   });
  }
- FlowLayoutPanel CreateUpdateBar(){
-  var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=48,BackColor=Color.FromArgb(21,36,49),Padding=new Padding(9,3,0,0),WrapContents=false,AutoScroll=true};
+ FlowLayoutPanel CreateUpdateControls(){
+  var bar=new FlowLayoutPanel{Dock=DockStyle.Right,Width=191,BackColor=navy,Padding=new Padding(6,8,2,0),WrapContents=false,AutoScroll=false};
   var v=Btn("v"+InstalledVersion.ToString(3)+" · "+EditionKey,ShowUpdateOptions,false);v.AccessibleName=L("Versione e preferenze aggiornamenti","Version and update preferences");
-  updateCheck=Btn(L("Verifica aggiornamenti","Check for updates"),()=>CheckUpdates(true),false);
-  updateStatus=new Label{AutoSize=true,MinimumSize=new Size(0,36),Padding=new Padding(8,0,4,0),TextAlign=ContentAlignment.MiddleLeft,ForeColor=white,Font=new Font(Font,FontStyle.Bold)};
-  updateDownload=Btn(L("Scarica nuova versione","Get new version"),()=>Process.Start(OfficialUpdatePage),true);
-  updateDismiss=Btn(L("Chiudi","Dismiss"),()=>{updateStatus.Text="";updateDownload.Visible=updateDismiss.Visible=false;},false);
-  bar.Controls.Add(v);bar.Controls.Add(updateCheck);bar.Controls.Add(updateStatus);bar.Controls.Add(updateDownload);bar.Controls.Add(updateDismiss);
-  updateDownload.Visible=updateDismiss.Visible=false;
-  return bar;
+  updateCheck=Btn("↻",()=>CheckUpdates(true),false);updateCheck.AccessibleName=L("Verifica aggiornamenti","Check for updates");updateCheck.Font=new Font(Font.FontFamily,15,FontStyle.Bold);updateCheck.Width=42;
+  var tooltip=new ToolTip();tooltip.SetToolTip(updateCheck,L("Verifica aggiornamenti","Check for updates"));tooltip.SetToolTip(v,L("Versione e preferenze","Version and preferences"));bar.Disposed+=(o,e)=>tooltip.Dispose();
+  bar.Controls.Add(v);bar.Controls.Add(updateCheck);return bar;
+ }
+ Panel CreateUpdateBanner(){
+  updateBanner=new Panel{Dock=DockStyle.Top,Height=120,BackColor=Color.FromArgb(24,56,66),Padding=new Padding(15,9,10,9),Visible=false};
+  var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0),Padding=new Padding(0)};
+  layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,205));
+  var left=new Panel{Dock=DockStyle.Fill,Padding=new Padding(0,0,8,0)};
+  updateStatus=new Label{Dock=DockStyle.Top,Height=31,ForeColor=mint,TextAlign=ContentAlignment.MiddleLeft,Font=new Font(Font.FontFamily,12,FontStyle.Bold)};
+  updateNotes=new Label{Dock=DockStyle.Fill,ForeColor=white,AutoEllipsis=true,TextAlign=ContentAlignment.TopLeft,Padding=new Padding(0,3,0,0)};
+  left.Controls.Add(updateNotes);left.Controls.Add(updateStatus);
+  var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(0),Margin=new Padding(3),AutoScroll=false};
+  updateDownload=Btn(L("Scarica aggiornamento","Download update"),()=>Process.Start(OfficialUpdatePage),true);updateDownload.AutoSize=false;updateDownload.Width=191;
+  updateDismiss=Btn(L("Salta questa versione","Skip this version"),()=>{if(offeredVersion!=null)SaveSkippedVersion(SkipPreference,offeredVersion);updateBanner.Visible=false;},false);updateDismiss.AutoSize=false;updateDismiss.Width=191;
+  actions.Controls.Add(updateDownload);actions.Controls.Add(updateDismiss);
+  layout.Controls.Add(left,0,0);layout.Controls.Add(actions,1,0);updateBanner.Controls.Add(layout);
+  return updateBanner;
  }
  static void UpdateTests(Studio app){
   const string manifest="MYMINICNC-STUDIO-VERSIONS-1\nFREE=0.5.10\nPRO=0.1.1\n";
+  const string notes="MYMINICNC-STUDIO-NOTES-1\nFREE=0.5.10\nFREE_IT=Novità | Migliorie\nFREE_EN=New | Improvements\nPRO=0.1.1\nPRO_IT=Licenza\nPRO_EN=License\n";
   Need(ParseUpdateManifest(manifest,"FREE").CompareTo(new Version("0.5.9"))>0,"numeric version compare");
   Need(ParseUpdateManifest(manifest,"PRO").ToString(3)=="0.1.1","edition separation");
-  bool refused=false;try{ParseUpdateManifest(manifest.Replace("PRO=0.1.1","PRO=https://example.com"),"PRO");}catch(FormatException){refused=true;}Need(refused,"invalid manifest refused");
+  Need(ParseUpdateNotes(notes,"FREE",new Version("0.5.10"),false).Contains("Migliorie"),"localized change notes");
+  Need(ParseUpdateNotes(notes,"PRO",new Version("0.1.1"),true)=="License","PRO change notes");
+  bool refused=false;try{ParseUpdateNotes(notes,"PRO",new Version("0.1.2"),true);}catch(FormatException){refused=true;}Need(refused,"mismatched notes refused");
+  refused=false;try{ParseUpdateManifest(manifest.Replace("PRO=0.1.1","PRO=https://example.com"),"PRO");}catch(FormatException){refused=true;}Need(refused,"invalid manifest refused");
   refused=false;try{ParseUpdateManifest(manifest.Replace("PRO=","FREE="),"FREE");}catch(FormatException){refused=true;}Need(refused,"duplicate manifest refused");
-  var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"updates.txt");Need(AutoCheckEnabled(path),"default startup check");SaveAutoCheck(path,false);Need(!AutoCheckEnabled(path),"opt-out persists");File.Delete(path);Directory.Delete(Path.GetDirectoryName(path));
-  app.SetUpdateStatus(InstalledVersion,true,false);Need(app.updateStatus.Text.Length>0,"manual update status");
+  var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"updates.txt");Need(AutoCheckEnabled(path),"default startup check");SaveAutoCheck(path,false);Need(!AutoCheckEnabled(path),"opt-out persists");File.Delete(path);
   var next=new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1);
-  app.SetUpdateStatus(next,true,false);Need(app.updateStatus.Text.Contains(next.ToString(3)),"new version banner");
-  app.SetUpdateStatus(null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
+  SaveSkippedVersion(path,next);Need(SkippedVersion(path,next)&&!SkippedVersion(path,new Version(next.Major,next.Minor,next.Build+1)),"skip specific version only");File.Delete(path);Directory.Delete(Path.GetDirectoryName(path));
+  app.SetUpdateStatus(next,"Sample changelog",true,false);Need(app.updateStatus.Text.Contains(next.ToString(3))&&app.updateNotes.Text.Contains("Sample changelog"),"new version + changelog banner");
+  app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio   /   0.5.1   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
- var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=61,BackColor=navy,Padding=new Padding(9,8,0,0),AutoScroll=true,WrapContents=false};
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.2   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ var top=new FlowLayoutPanel{Dock=DockStyle.Fill,Height=61,BackColor=navy,Padding=new Padding(9,8,0,0),AutoScroll=true,WrapContents=false};
  top.Controls.Add(new Label{Text="◈  MyMiniCNC",Font=new Font("Segoe UI",13,FontStyle.Bold),ForeColor=mint,Width=209,Height=39,TextAlign=ContentAlignment.MiddleLeft});
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
  top.Controls.Add(Btn(L("Primi passi","Getting started"),ShowWizard,false));
@@ -567,7 +607,8 @@ class Studio:Form {
  support.Controls.Add(Btn(L("Dona al progetto · PayPal","Donate · PayPal"),()=>Process.Start("https://myminicnc.it/dona.php"),true));
  support.Controls.Add(Btn(L("Acquista i file STL · Cults3D","Buy STL files · Cults3D"),()=>Process.Start("https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed"),false));
  support.Controls.Add(Btn(L("Tutorial","Tutorial"),()=>Process.Start("https://myminicnc.it/studio-guide"+(en?"-en":"")+".php"),false));
- Controls.Add(mid);Controls.Add(side);Controls.Add(CreateUpdateBar());Controls.Add(top);Controls.Add(support);ResetPath();TextPath();
+ var headerBar=new Panel{Dock=DockStyle.Top,Height=61,BackColor=navy};headerBar.Controls.Add(top);headerBar.Controls.Add(CreateUpdateControls());
+ Controls.Add(mid);Controls.Add(side);Controls.Add(CreateUpdateBanner());Controls.Add(headerBar);Controls.Add(support);ResetPath();TextPath();
  Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing&&!WizardSeen(wizardMarker))BeginInvoke((Action)(()=>{try{ShowWizard();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
  void Draw(Graphics g){
  int w=canvas.Width,h=canvas.Height;g.Clear(ink);
@@ -788,7 +829,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.cut.Checked=true;bool blocked=false;try{app.Contour();}catch{blocked=true;}Need(blocked,"demo cannot cut");app.cut.Checked=false;
  app.ApplyWizard(0,1,true);app.width.Value=80;app.TextPath();
  app.Show();app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
- app.SetUpdateStatus(new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1),true,false);app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"updates-"+label+".png"));}app.SetUpdateStatus(null,false,true);
+ app.SetUpdateStatus(new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1),app.L("Novità di esempio\n• Miglioramenti al controllo versioni","Example release notes\n• Improved version checks"),true,false);app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"updates-"+label+".png"));}app.SetUpdateStatus(null,null,false,true);
   app.words.Text="B";app.width.Value=60;app.TextPath();Need(app.lastLoops==3,"B rings "+app.lastLoops);
  if(args.Contains("--sample"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"B-dry.nc"),app.output);app.loops.SelectedIndex=2;app.TextPath();Need(app.lastLoops==2,"B holes");
  app.loops.SelectedIndex=1;app.TextPath();Need(app.lastLoops==1,"B outer");
