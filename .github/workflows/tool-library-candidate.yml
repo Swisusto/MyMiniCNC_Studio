@@ -33,4 +33,5 @@ jobs:
             wizard-*.png
             preview-*.png
             updates-*.png
+            tool-library-*.png
           retention-days: 7

@@ -438,7 +438,8 @@ class Studio:Form {
  }
  int NextToolId(){return Math.Max(0,records.Select(ToolId).DefaultIfEmpty(0).Max())+1;}
  string ToolTypeLabel(string t){return t=="Vbit"?L("Conica V-bit","Conical V-bit"):t=="Drill"?L("Punta foratura","Drill bit"):L("Cilindrica","Flat end mill");}
- void Manage(){
+ void Manage(){ManageLibrary(this);}
+ void ManageLibrary(IWin32Window owner){
   using(var f=new Form{Text=L("Libreria frese e utensili","Cutter and tool library"),ClientSize=new Size(930,660),MinimumSize=new Size(780,600),StartPosition=FormStartPosition.CenterParent,BackColor=ink,ForeColor=white,Font=Font}){
    var header=new Label{Dock=DockStyle.Top,Height=50,Padding=new Padding(17,10,0,0),ForeColor=mint,Font=new Font(Font.FontFamily,15,FontStyle.Bold),Text=L("Libreria utensili  /  FREE + PRO","Tool library  /  FREE + PRO")};
    var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(12,7,0,0),BackColor=navy,WrapContents=false};
@@ -506,7 +507,10 @@ class Studio:Form {
    actions.Controls.Add(Btn(L("Salva","Save"),()=>save(),true));
    actions.Controls.Add(Btn(L("Salva e usa","Save and use"),()=>{save();f.Close();},true));
    actions.Controls.Add(Btn(L("Chiudi","Close"),()=>f.Close(),false));
-   int initial=Math.Max(0,SelectedRecord());populate(initial);edit(initial,true);f.ShowDialog(this);
+   int initial=Math.Max(0,SelectedRecord());populate(initial);edit(initial,true);
+   Exception uiError=null;
+   if(testing)f.Shown+=(o,e)=>f.BeginInvoke((Action)(()=>{try{Need(list.Items.Count==records.Count&&fields.Length==9&&type.Items.Count==3,"tool library editor controls");Need(split.Panel1.Width>220&&split.Panel2.Width>285,"tool library editor layout");using(var image=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(image,new Rectangle(Point.Empty,f.Size));image.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tool-library-"+(en?"en":"it")+".png"));}}catch(Exception ex){uiError=ex;}finally{f.Close();}}));
+   f.ShowDialog(owner);if(uiError!=null)throw uiError;
   }
  }
  void Contour(){FreeAutoStart(3);ResetPath();float a=(float)width.Value,b=shape.SelectedIndex==0?(float)high.Value:a;
@@ -1113,7 +1117,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  var typed=ToolRecord("V bit test","PCB",new[]{3.175M,1M,10000M,.01M,50M,.12M,.05M,.25M,5M},app.NextToolId(),"Vbit",3.175M,.12M,15M);
  Need(ValidToolRecord(typed)&&ToolType(typed)=="Vbit"&&ToolId(typed)>0&&ToolNumber(typed,14)==.12M,"typed tool record");
  app.records.Add(typed);app.StoreRecords();var data=File.ReadAllLines(app.library);Need(data.Length==2&&data[1].Split('\t').SequenceEqual(typed),"typed persisted with legacy");File.Delete(app.library);Directory.Delete(Path.GetDirectoryName(app.library));app.SelectRecord(app.records.Count-1);Need(app.freeVbit.Checked&&app.freeTip.Value==.12M&&app.freeAngle.Value==15M&&app.freeBody.Value==3.175M,"V-bit geometry restored");app.records.RemoveAt(app.records.Count-1);app.SelectRecord(1);
- app.words.Text="O";app.strategy.SelectedIndex=0;app.loops.SelectedIndex=0;app.width.Value=80;app.lockAspect.Checked=false;app.engravingHeight.Value=20;app.TextPath();Need(Math.Abs(app.x1-80)<.05&&Math.Abs(app.y1-20)<.05,"independent engraving dimensions");app.lockAspect.Checked=true;
+ app.words.Text="O";app.strategy.SelectedIndex=0;app.loops.SelectedIndex=0;app.width.Value=80;app.lockAspect.Checked=false;app.engravingHeight.Value=20;app.TextPath();Need(Math.Abs(app.x1-80)<.05&&Math.Abs(app.y1-20)<.05,"independent engraving dimensions");app.lockAspect.Checked=true;app.Manage();
  app.SelectRecord(0);app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
  app.shape.SelectedIndex=1;app.Contour();Need(app.pts.Count>100,"circle");
  app.operation.SelectedIndex=0;app.SelectRecord(app.builtInCount);app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.approved.Checked=true;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
