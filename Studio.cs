@@ -201,7 +201,7 @@ class Studio:Form {
  
  Label hint;
  List<string[]> records=new List<string[]>();
- string library=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MyMiniCNC","tools-v1.tsv");
+ string library=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MyMiniCNC","tools-v2.tsv");
  static bool testing;
  static string LanguageFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MyMiniCNC","language.txt");
  static bool EnglishFor(string[] args){if(args.Contains("en"))return true;if(args.Contains("it"))return false;try{if(File.Exists(LanguageFile))return File.ReadAllText(LanguageFile).Trim()=="en";}catch{}return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="it";}
@@ -338,7 +338,7 @@ class Studio:Form {
  var bar=new FlowLayoutPanel{Height=44,Width=278};
  bar.Controls.Add(Btn(L("Gestisci utensili","Manage tools"),Manage,false));side.Controls.Add(bar);
  hint=Title("");hint.Height=40;hint.Font=new Font("Segoe UI",9);
- diam=Field(L("Ø effettivo mm","Effective Ø mm"),1,.1M,25,3);
+ diam=Field(L("Ø effettivo mm","Effective Ø mm"),1,.05M,25,3);
  rpm=Field("RPM",0,0,100000,0);teeth=Field(L("Taglienti","Flutes"),1,1,20,0);chip=Field(L("mm / dente","mm / tooth"),0,0,2,4);chip.Increment=.0001M;
  foreach(var v in new[]{rpm,teeth,chip})v.ValueChanged+=(o,e)=>UpdateRate();
  records.Add(new[]{"V-bit 30°","PCB","0.2","1","0","0","60","0.1","0.1","0.12","5"});
@@ -358,8 +358,11 @@ class Studio:Form {
  (decimal.Parse(d[1],ci)*factor).ToString(ci),d[2],d[3],(decimal.Parse(d[4],ci)*factor).ToString(ci),t==0?"0.25":"1","5"});
  }
  builtInCount=records.Count;
- if(!testing&&File.Exists(library))foreach(string line in File.ReadAllLines(library)){
- var a=line.Split('\t');decimal n;if(a.Length==11&&a.Skip(2).All(x=>decimal.TryParse(x,NumberStyles.Number,ci,out n)))records.Add(a);}
+ if(!testing){
+ string source=File.Exists(library)?library:Path.Combine(Path.GetDirectoryName(library),"tools-v1.tsv");
+ if(File.Exists(source))foreach(string line in File.ReadAllLines(source)){
+  var a=line.Split('\t');if(ValidToolRecord(a)&&(!ToolHasGeometry(a)||!records.Any(r=>ToolId(r)==ToolId(a))))records.Add(a);
+ }}
  }
  NumericUpDown[] Params(){return new[]{diam,teeth,rpm,chip,plunge,depth,step,spacing,safe};}
  static string MaterialKey(string value){
@@ -377,7 +380,7 @@ class Studio:Form {
  case "Softwood":return L("Legno tenero","Softwood");case "Hardwood":return L("Legno duro","Hardwood");
  case "Other":return L("Altro / generico","Other / generic");default:return key;}}
  List<string> MaterialList(){return new[]{"Aluminum","Plastic","Softwood","Hardwood","PCB","Other"}.Concat(records.Select(r=>MaterialKey(r[1]))).Distinct().ToList();}
- string ProfileLabel(int i){return records[i][0]+(i<builtInCount?L(" · DEMO"," · DEMO"):L(" · salvato"," · saved"));}
+ string ProfileLabel(int i){return (ToolId(records[i])>0?"T"+ToolId(records[i]).ToString("D3")+" · ":"")+records[i][0]+(i<builtInCount?L(" · DEMO"," · DEMO"):L(" · salvato"," · saved"));}
  int SelectedRecord(){return tools.SelectedIndex>=0&&tools.SelectedIndex<toolRows.Count?toolRows[tools.SelectedIndex]:-1;}
  void RebuildTools(int index){
  string key=materialKeys[materials.SelectedIndex];toolRows=Enumerable.Range(0,records.Count).Where(i=>MaterialKey(records[i][1])==key).ToList();
@@ -402,7 +405,10 @@ class Studio:Form {
  }
  void ApplyTool(){if(syncing||SelectedRecord()<0)return;InvalidateApproval();ResetPath();int index=SelectedRecord();var a=records[index];var controls=Params();
  for(int i=0;i<controls.Length;i++){var n=controls[i];decimal v=decimal.Parse(a[i+2],ci);n.Value=Math.Min(n.Maximum,Math.Max(n.Minimum,v));}UpdateRate();
- if(freeVbit!=null)freeVbit.Checked=a[0].StartsWith("V-bit",StringComparison.OrdinalIgnoreCase);
+ if(freeVbit!=null){
+  freeVbit.Checked=ToolType(a)=="Vbit";
+  if(ToolHasGeometry(a)&&freeVbit.Checked){freeTip.Value=ToolNumber(a,14);freeAngle.Value=ToolNumber(a,15);freeBody.Value=ToolNumber(a,13);}else if(index<builtInCount&&freeVbit.Checked){freeTip.Value=.1M;freeAngle.Value=30;freeBody.Value=3.175M;}
+ }
  profileStatus.Text=index<builtInCount?L("DEMO · non usare per il taglio","DEMO · not for actual cutting"):L("Profilo salvato · verifica prima del taglio","Saved profile · verify before cutting");
  }
  void UpdateRate(){if(feed==null)return;decimal rate=decimal.Round(rpm.Value*teeth.Value*chip.Value,0);
@@ -410,24 +416,99 @@ class Studio:Form {
  feed.Value=ok?rate:300;feed.ReadOnly=true;feed.Increment=0;feed.Controls[0].Enabled=false;
  hint.Text=ok?L("XY calcolato: ","Calculated XY: ")+rate+" mm/min":L("Imposta RPM e mm/dente. XY 300 solo per simulazione.","Set RPM and chip load. XY 300 for preview only.");}
  void StoreRecords(){Directory.CreateDirectory(Path.GetDirectoryName(library));string tmp=library+".tmp";File.WriteAllLines(tmp,records.Skip(builtInCount).Select(a=>string.Join("\t",a)).ToArray());if(File.Exists(library))File.Replace(tmp,library,null);else File.Move(tmp,library);}
+ // v2 preserves the original 11 machining fields and adds stable ID/type/geometry.
+ static int ToolId(string[] r){int v;return r.Length==16&&Int32.TryParse(r[11],NumberStyles.None,ci,out v)?v:0;}
+ static string ToolType(string[] r){return r.Length==16?r[12]:(r[0].StartsWith("V-bit",StringComparison.OrdinalIgnoreCase)?"Vbit":"Flat");}
+ static decimal ToolNumber(string[] r,int n){return decimal.Parse(r[n],ci);}
+ static bool ToolHasGeometry(string[] r){return r.Length==16&&ToolId(r)>0;}
+ static bool ValidToolRecord(string[] r){
+  if(r.Length!=11&&r.Length!=16)return false;
+  decimal v;if(String.IsNullOrWhiteSpace(r[0])||String.IsNullOrWhiteSpace(r[1])||!r.Skip(2).Take(9).All(x=>decimal.TryParse(x,NumberStyles.Number,ci,out v)))return false;
+  if(r.Length==11)return true;
+  if(ToolId(r)<=0||!new[]{"Flat","Vbit","Drill"}.Contains(r[12])||!r.Skip(13).All(x=>decimal.TryParse(x,NumberStyles.Number,ci,out v)))return false;
+  decimal body=ToolNumber(r,13),tip=ToolNumber(r,14),angle=ToolNumber(r,15);
+  return body>=.05M&&body<=25&&tip>=0&&tip<=Math.Min(10M,body)&&angle>=1&&angle<=179&&ToolNumber(r,2)==body;
+ }
+ static string[] ToolRecord(string name,string material,decimal[] values,int id,string type,decimal body,decimal tip,decimal angle){
+  Need(name.Trim().Length>0&&material.Trim().Length>0&&!name.Any(c=>c=='\t'||c=='\r'||c=='\n')&&!material.Any(c=>c=='\t'||c=='\r'||c=='\n'),"Tool name / material");
+  Need(values.Length==9&&id>0&&values[1]>=1&&values[2]>=0&&values[3]>=0&&values[4]>0&&values[5]>0&&values[6]>0&&values[7]>0&&values[8]>0,"Tool machining data");
+  values=(decimal[])values.Clone();values[0]=body;
+  var r=new[]{name.Trim(),MaterialKey(material)}.Concat(values.Select(n=>n.ToString(ci))).Concat(new[]{id.ToString(ci),type,body.ToString(ci),tip.ToString(ci),angle.ToString(ci)}).ToArray();
+  Need(ValidToolRecord(r),"Tool geometry");return r;
+ }
+ int NextToolId(){return Math.Max(0,records.Select(ToolId).DefaultIfEmpty(0).Max())+1;}
+ string ToolTypeLabel(string t){return t=="Vbit"?L("Conica V-bit","Conical V-bit"):t=="Drill"?L("Punta foratura","Drill bit"):L("Cilindrica","Flat end mill");}
  void Manage(){
- using(var f=new Form{Text=L("Libreria utensili","Tool library"),Size=new Size(500,530),StartPosition=FormStartPosition.CenterParent,BackColor=navy,ForeColor=white,Font=Font}){
- int idx=SelectedRecord();var r=records[idx];
- var p=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};
- f.Controls.Add(p);
- var name=new TextBox{Text=r[0],MaxLength=50};var mat=new TextBox{Text=MaterialLabel(MaterialKey(r[1])),MaxLength=48};Dark(name);Dark(mat);
- p.Controls.Add(new Label{Text=L("Nome utensile","Tool name"),Width=420});p.Controls.Add(name);
- p.Controls.Add(new Label{Text=L("Materiale","Material"),Width=420});p.Controls.Add(mat);
- p.Controls.Add(new Label{Width=420,Height=180,Text=L("Salva i parametri attuali del pannello principale. Prima impostali per l’utensile e il materiale scelti.\n","Save the current main panel settings. First set them for your tool and material.\n")+
- "Ø "+diam.Value+" mm  ·  "+teeth.Value+" Z  ·  "+rpm.Value+" RPM\n"+chip.Value+" mm/Z  ·  XY "+feed.Value+"  ·  Z "+plunge.Value+" mm/min\n"+L("Profondità / passata / passo / Z libera","Depth / step / pitch / clearance")+"\n"+depth.Value+" / "+step.Value+" / "+spacing.Value+" / "+safe.Value+" mm"});
- Action<bool> store=overwrite=>{
- string a=name.Text.Trim(),b=mat.Text.Trim();Need(a.Length>0&&b.Length>0&&!a.Contains("\t")&&!b.Contains("\t"),L("Inserisci nome e materiale","Enter name and material"));
- var data=new[]{a,MaterialKey(b)}.Concat(Params().Select(n=>n.Value.ToString(ci))).ToArray();
- if(overwrite)records[idx]=data;else records.Add(data);StoreRecords();RefreshTools(overwrite?idx:records.Count-1);f.Close();};
- p.Controls.Add(Btn(L("Salva come nuovo","Save as new"),()=>store(false),true));
- if(idx>=builtInCount){p.Controls.Add(Btn(L("Aggiorna profilo","Update profile"),()=>store(true),false));
- p.Controls.Add(Btn(L("Elimina profilo","Delete profile"),()=>{if(MessageBox.Show(r[0]+" / "+r[1]+"?",Text,MessageBoxButtons.YesNo)==DialogResult.Yes){records.RemoveAt(idx);StoreRecords();RefreshTools(1);f.Close();}},false));}
- f.ShowDialog(this);}}
+  using(var f=new Form{Text=L("Libreria frese e utensili","Cutter and tool library"),ClientSize=new Size(930,660),MinimumSize=new Size(780,600),StartPosition=FormStartPosition.CenterParent,BackColor=ink,ForeColor=white,Font=Font}){
+   var header=new Label{Dock=DockStyle.Top,Height=50,Padding=new Padding(17,10,0,0),ForeColor=mint,Font=new Font(Font.FontFamily,15,FontStyle.Bold),Text=L("Libreria utensili  /  FREE + PRO","Tool library  /  FREE + PRO")};
+   var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(12,7,0,0),BackColor=navy,WrapContents=false};
+   var split=new SplitContainer{Dock=DockStyle.Fill,FixedPanel=FixedPanel.None,BackColor=navy,SplitterWidth=6,Orientation=Orientation.Vertical};
+   f.Controls.Add(split);f.Controls.Add(actions);f.Controls.Add(header);split.SplitterDistance=435;
+   var list=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,BackColor=ink,ForeColor=white,BorderStyle=BorderStyle.None};
+   list.Columns.Add("ID",60);list.Columns.Add(L("Utensile","Tool"),175);list.Columns.Add(L("Tipo","Type"),110);list.Columns.Add("Ø mm",65);
+   var search=new TextBox{Dock=DockStyle.Top,BackColor=navy,ForeColor=white,BorderStyle=BorderStyle.FixedSingle};
+   var searchLabel=new Label{Dock=DockStyle.Top,Height=27,Text=L("Cerca per utensile, materiale o tipo","Filter by tool, material or type"),ForeColor=mint};
+   split.Panel1.Controls.Add(list);split.Panel1.Controls.Add(search);split.Panel1.Controls.Add(searchLabel);
+   var p=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(14),AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,BackColor=navy};split.Panel2.Controls.Add(p);
+   var section=new Label{Width=365,Height=30,ForeColor=mint,Font=new Font(Font,FontStyle.Bold),Text=L("IDENTITÀ E GEOMETRIA","IDENTITY AND GEOMETRY")};p.Controls.Add(section);
+   var idLabel=new Label{Width=365,Height=27,ForeColor=mint};
+   var name=new TextBox{Width=355,MaxLength=50,BackColor=ink,ForeColor=white};var mat=new TextBox{Width=355,MaxLength=48,BackColor=ink,ForeColor=white};
+   var type=new ComboBox{Width=355,DropDownStyle=ComboBoxStyle.DropDownList,BackColor=ink,ForeColor=white};
+   type.Items.AddRange(new object[]{ToolTypeLabel("Flat"),ToolTypeLabel("Vbit"),ToolTypeLabel("Drill")});type.SelectedIndex=0;
+   p.Controls.Add(idLabel);p.Controls.Add(new Label{Width=355,Height=22,Text=L("Nome utensile","Tool name")});p.Controls.Add(name);p.Controls.Add(new Label{Width=355,Height=22,Text=L("Materiale / profilo","Material / profile")});p.Controls.Add(mat);p.Controls.Add(type);
+   Func<string,decimal,decimal,decimal,int,NumericUpDown> number=(label,value,min,max,digits)=>{
+    var row=new Panel{Width=355,Height=31};var n=new NumericUpDown{Minimum=min,Maximum=max,Value=value,DecimalPlaces=digits,Increment=digits==0?1M:.01M,Width=112,Dock=DockStyle.Right,BackColor=ink,ForeColor=white};row.Controls.Add(new Label{Text=label,Width=230,Height=28,TextAlign=ContentAlignment.MiddleLeft});row.Controls.Add(n);p.Controls.Add(row);return n;};
+   var body=number(L("Ø corpo tagliente (mm)","Cutting body Ø (mm)"),1,.05M,25,3);
+   var tip=number(L("Ø punta V-bit (mm)","V-bit tip Ø (mm)"),.1M,0,10,3);
+   var angle=number(L("Angolo incluso V-bit (°)","V-bit included angle (°)"),30,1,179,1);
+   p.Controls.Add(new Label{Width=355,Height=30,ForeColor=mint,Font=new Font(Font,FontStyle.Bold),Text=L("PARAMETRI DI LAVORAZIONE","MACHINING PARAMETERS")});
+   var fields=new[]{body,number(L("Taglienti","Flutes"),1,1,20,0),number("RPM",0,0,100000,0),number(L("mm / dente","Chip load mm"),0,0,2,4),number(L("Affondo Z (mm/min)","Plunge Z (mm/min)"),60,1,2000,0),number(L("Profondità (mm)","Depth (mm)"),.1M,.001M,5,3),number(L("Max per passata (mm)","Max per pass (mm)"),.1M,.01M,5,3),number(L("Passo (mm)","Pitch (mm)"),.25M,.02M,5,3),number(L("Z libera (mm)","Clearance Z (mm)"),5,.5M,100,2)};
+   var result=new Label{Width=355,Height=68,ForeColor=mint};p.Controls.Add(result);
+   var note=new Label{Width=355,Height=70,Text=L("I profili DEMO sono solo per anteprima. I valori salvati devono provenire dalla fresa reale e dal materiale; il salvataggio non autorizza il taglio.","DEMO profiles are for preview only. Saved values must match the actual cutter and material; saving does not authorize cutting.")};p.Controls.Add(note);
+   int selected=-1;bool filling=false;
+   Action preview=()=>{
+    tip.Parent.Visible=angle.Parent.Visible=type.SelectedIndex==1;
+    decimal rate=fields[1].Value*fields[2].Value*fields[3].Value;
+    string d="Ø "+body.Value.ToString("0.###")+" mm";
+    try{if(type.SelectedIndex==1)d+=" · Ø "+FreeCamKernel.Width((double)tip.Value,(double)angle.Value,(double)fields[5].Value,(double)body.Value).ToString("0.###")+" mm @ Z";}
+    catch(Exception){d=L("Geometria V-bit da verificare","Check V-bit geometry");}
+    result.Text=d+"\nXY "+rate.ToString("0.#")+" mm/min";};
+   foreach(var n in fields.Concat(new[]{tip,angle}))n.ValueChanged+=(o,e)=>preview();type.SelectedIndexChanged+=(o,e)=>preview();
+   Action<int,bool> edit=(idx,current)=>{
+    filling=true;try{
+     selected=idx;var r=records[Math.Max(0,idx)];var t=ToolType(r);
+     name.Text=idx<0?L("Nuovo utensile","New tool"):r[0];mat.Text=MaterialLabel(MaterialKey(r[1]));
+     type.SelectedIndex=t=="Vbit"?1:t=="Drill"?2:0;
+     for(int i=0;i<fields.Length;i++){decimal v=current?Params()[i].Value:ToolNumber(r,i+2);fields[i].Value=Math.Min(fields[i].Maximum,Math.Max(fields[i].Minimum,v));}
+     if(ToolHasGeometry(r)){body.Value=ToolNumber(r,13);tip.Value=ToolNumber(r,14);angle.Value=ToolNumber(r,15);}
+     else if(type.SelectedIndex==1&&freeTip!=null){body.Value=freeBody.Value;tip.Value=freeTip.Value;angle.Value=freeAngle.Value;}
+     idLabel.Text=idx<builtInCount?L("Nuovo / copia DEMO","New / DEMO copy"):(ToolId(r)==0?L("Profilo precedente · assegna ID al salvataggio","Legacy profile · ID assigned on save"):"T"+ToolId(r).ToString("D3"));
+    }finally{filling=false;}preview();};
+   Action<int> populate=idx=>{
+    filling=true;try{list.BeginUpdate();list.Items.Clear();string q=search.Text.Trim();
+     for(int i=0;i<records.Count;i++){var r=records[i];string desc=r[0]+" "+MaterialLabel(MaterialKey(r[1]))+" "+ToolTypeLabel(ToolType(r));if(q.Length>0&&desc.IndexOf(q,StringComparison.CurrentCultureIgnoreCase)<0)continue;
+      var item=new ListViewItem(i<builtInCount?"DEMO":ToolId(r)==0?"—":"T"+ToolId(r).ToString("D3"));item.Tag=i;item.SubItems.Add(r[0]+" · "+MaterialLabel(MaterialKey(r[1])));item.SubItems.Add(ToolTypeLabel(ToolType(r)));item.SubItems.Add(ToolHasGeometry(r)?r[13]:r[2]);list.Items.Add(item);if(i==idx){item.Selected=true;item.Focused=true;}}
+      list.EndUpdate();
+    }finally{filling=false;}};
+   list.SelectedIndexChanged+=(o,e)=>{if(!filling&&list.SelectedItems.Count==1)edit((int)list.SelectedItems[0].Tag,false);};search.TextChanged+=(o,e)=>populate(selected);
+   Func<int> save=()=>{
+    int id=selected>=builtInCount&&ToolId(records[selected])>0?ToolId(records[selected]):NextToolId();
+    var t=new[]{"Flat","Vbit","Drill"}[type.SelectedIndex];
+    if(t=="Vbit")FreeCamKernel.Width((double)tip.Value,(double)angle.Value,(double)fields[5].Value,(double)body.Value);
+    var r=ToolRecord(name.Text,mat.Text,fields.Select(n=>n.Value).ToArray(),id,t,body.Value,t=="Vbit"?tip.Value:0,t=="Vbit"?angle.Value:90);
+    int target=selected>=builtInCount?selected:records.Count;var old=target<records.Count?records[target]:null;
+    if(old!=null)records[target]=r;else records.Add(r);
+    try{StoreRecords();}catch{if(old!=null)records[target]=old;else records.RemoveAt(target);throw;}
+    selected=target;RefreshTools(target);search.Clear();populate(target);edit(target,false);return target;};
+   actions.Controls.Add(Btn(L("Nuovo","New"),()=>{int i=SelectedRecord();edit(Math.Max(0,i),true);selected=-1;idLabel.Text=L("Nuovo · ID automatico","New · automatic ID");name.Text=L("Nuovo utensile","New tool");},false));
+   actions.Controls.Add(Btn(L("Duplica","Duplicate"),()=>{selected=-1;name.Text=name.Text+" "+L("copia","copy");idLabel.Text=L("Nuovo · ID automatico","New · automatic ID");},false));
+   actions.Controls.Add(Btn(L("Elimina","Delete"),()=>{if(selected<builtInCount)return;if(MessageBox.Show(name.Text+"?",f.Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;int idx=selected;var old=records[idx];records.RemoveAt(idx);try{StoreRecords();}catch{records.Insert(idx,old);throw;}selected=1;RefreshTools(1);populate(1);edit(1,false);},false));
+   actions.Controls.Add(Btn(L("Salva","Save"),()=>save(),true));
+   actions.Controls.Add(Btn(L("Salva e usa","Save and use"),()=>{save();f.Close();},true));
+   actions.Controls.Add(Btn(L("Chiudi","Close"),()=>f.Close(),false));
+   int initial=Math.Max(0,SelectedRecord());populate(initial);edit(initial,true);f.ShowDialog(this);
+  }
+ }
  void Contour(){FreeAutoStart(3);ResetPath();float a=(float)width.Value,b=shape.SelectedIndex==0?(float)high.Value:a;
  float d=(float)FreeEffective()/2*(offset.SelectedIndex==1?-1:offset.SelectedIndex==2?1:0);
  Need(a+2*d>0&&b+2*d>0,L("Fresa troppo grande","Tool too large"));
@@ -438,6 +519,7 @@ class Studio:Form {
 
 
  ComboBox strategy=new NightBox(),loops=new NightBox();
+ CheckBox lockAspect;NumericUpDown engravingHeight;
  CheckBox footprint=new CheckBox(),rapids=new CheckBox();
  Timer animate=new Timer{Interval=45};
  Label report=new Label();
@@ -527,8 +609,8 @@ class Studio:Form {
  using(var family=new FontFamily(fonts.Text))using(var gp=new GraphicsPath(FillMode.Winding)){
  gp.AddString(words.Text,family,(int)FontStyle.Regular,1024,PointF.Empty,StringFormat.GenericTypographic);
  var box=gp.GetBounds();Need(box.Width>0&&box.Height>0,"Font?");
- float k=(float)width.Value/box.Width;
- using(var tr=new Matrix(k,0,0,-k,-box.Left*k,box.Bottom*k))gp.Flatten(tr,.008f);
+ float k=(float)width.Value/box.Width;float ky=lockAspect==null||lockAspect.Checked?k:(float)engravingHeight.Value/box.Height;
+ using(var tr=new Matrix(k,0,0,-ky,-box.Left*k,box.Bottom*ky))gp.Flatten(tr,.008f);
  var geometry=new System.Windows.Media.StreamGeometry{FillRule=System.Windows.Media.FillRule.Nonzero};
  var coords=gp.PathPoints;var types=gp.PathTypes;
  using(var c=geometry.Open()){
@@ -787,7 +869,11 @@ class Studio:Form {
  Action fitSide=()=>{side.Size=new Size(sideViewport.ClientSize.Width+SystemInformation.VerticalScrollBarWidth,sideViewport.ClientSize.Height);};sideViewport.SizeChanged+=(o,e)=>fitSide();fitSide();
  InitTools();Dark(words);Dark(fonts);words.Width=272;words.Text="MyMiniCNC";words.MaxLength=50;side.Controls.Add(words);
  fonts.Width=272;fonts.DropDownStyle=ComboBoxStyle.DropDownList;foreach(var f in FontFamily.Families)if(f.IsStyleAvailable(FontStyle.Regular))fonts.Items.Add(f.Name);fonts.SelectedItem="Arial";if(fonts.SelectedIndex<0)fonts.SelectedIndex=0;side.Controls.Add(fonts);
- width=Field(L("Larghezza mm","Width mm"),80,1,1000,1);spacing=Field(L("Passo righe mm","Line pitch mm"),0.25M,0.02M,5,2);threshold=Field(L("Soglia","Threshold"),150,1,254,0);
+ width=Field(L("Larghezza mm","Width mm"),80,1,1000,1);
+ lockAspect=new CheckBox{Text=L("Mantieni proporzioni","Keep aspect ratio"),AutoSize=true,Checked=true,ForeColor=white};side.Controls.Add(lockAspect);
+ engravingHeight=Field(L("Altezza testo/immagine mm","Text/image height mm"),40,1,1000,1);
+ lockAspect.CheckedChanged+=(o,e)=>{engravingHeight.Parent.Visible=!lockAspect.Checked&&(operation.SelectedIndex==0||operation.SelectedIndex==1);InvalidateApproval();ResetPath();};engravingHeight.ValueChanged+=(o,e)=>InvalidateApproval();
+ spacing=Field(L("Passo righe mm","Line pitch mm"),0.25M,0.02M,5,2);threshold=Field(L("Soglia","Threshold"),150,1,254,0);
  
  SelectBox(shape,L("Rettangolo","Rectangle"),L("Cerchio · larghezza = Ø","Circle · width = Ø"));SelectBox(offset,L("Centro linea","Centerline"),L("Interno","Inside"),L("Esterno","Outside"));high=Field(L("Altezza mm","Height mm"),40,1,1000,1);
  var pcb=new FlowLayoutPanel{Width=280,Height=46};pcb.Controls.Add(Btn("Gerber…",Gerber,false));pcb.Controls.Add(Btn(L("Esempio","Example"),()=>{ResetPath();Board(Example);},false));side.Controls.Add(pcb);
@@ -805,7 +891,7 @@ class Studio:Form {
  
  var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else Contour();},true);
  side.Controls.Add(go);side.Controls.SetChildIndex(go,2);side.Controls.SetChildIndex(pcb,3);
- SetupVector(mid); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();words.Visible=fonts.Visible=i==0;width.Parent.Visible=i!=2;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;spacing.Parent.Visible=threshold.Parent.Visible=i==1||(i==0&&strategy.SelectedIndex==3);
+ SetupVector(mid); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();words.Visible=fonts.Visible=i==0;width.Parent.Visible=i!=2;lockAspect.Visible=i==0||i==1;engravingHeight.Parent.Visible=(i==0||i==1)&&!lockAspect.Checked;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;spacing.Parent.Visible=threshold.Parent.Visible=i==1||(i==0&&strategy.SelectedIndex==3);
  pcb.Visible=i==2;go.Visible=i!=2;go.Text=i==0?L("Genera testo","Generate text"):i==1?L("Carica immagine","Load image"):L("Genera contorno","Generate contour");
  shape.Visible=offset.Visible=i==3;high.Parent.Visible=i==3&&shape.SelectedIndex==0;
  InvalidateApproval();ResetPath();side.ResumeLayout();};
@@ -853,7 +939,7 @@ class Studio:Form {
  Need(paths.Count>0,L("Nessun percorso","No path"));string z=F((double)safe.Value);
  StringBuilder b=new StringBuilder("G21 G90 G17 G94 G54\nM5\nG0 Z"+z+"\n");
  decimal rate=decimal.Round(rpm.Value*teeth.Value*chip.Value,0);
- if(cut.Checked){Need(approved.Checked&&SelectedRecord()>=builtInCount,L("Salva un profilo personale e verifica i dati reali di utensile e macchina prima del taglio.","Save a personal profile and verify actual tool and machine data before cutting."));Need(feed.Value==rate&&rate>=1&&rate<=10000,L("Completa RPM e mm/dente. XY valido da 1 a 10000 mm/min.","Set RPM and chip load. XY must be 1 to 10000 mm/min."));
+ if(cut.Checked){Need(ToolType(records[SelectedRecord()])!="Drill",L("Una punta da foro non è una fresa per lavorazioni XY.","A drill bit is not an XY milling cutter."));Need(approved.Checked&&SelectedRecord()>=builtInCount,L("Salva un profilo personale e verifica i dati reali di utensile e macchina prima del taglio.","Save a personal profile and verify actual tool and machine data before cutting."));Need(feed.Value==rate&&rate>=1&&rate<=10000,L("Completa RPM e mm/dente. XY valido da 1 a 10000 mm/min.","Set RPM and chip load. XY must be 1 to 10000 mm/min."));
  Need(operation.SelectedIndex!=2||FreeEffective()>0,L("Controlla la geometria della fresa.","Check cutter geometry."));}
  int count=cut.Checked&&FreeMultiOn()?(int)decimal.Ceiling(depth.Value/step.Value):1;
  Need(paths.Sum(v=>(long)v.Count+2)*count<119990,"Max 120000");
@@ -874,7 +960,8 @@ class Studio:Form {
  using(var g=Graphics.FromImage(b)){g.Clear(Color.White);g.DrawString(words.Text,font,Brushes.Black,4,4);}Raster(b);}}}
  void ImagePath(){string f=Pick("Image|*.png;*.jpg;*.jpeg;*.bmp");if(f==null)return;FreeAutoStart(1,f);ResetPath();using(var b=new Bitmap(f))Raster(b);}
  void Raster(Bitmap b){
- int w=Math.Min(2400,Math.Max(200,b.Width)),h=(int)Math.Round((double)width.Value*b.Height/b.Width/(double)spacing.Value);
+ double heightMm=lockAspect==null||lockAspect.Checked?(double)width.Value*b.Height/b.Width:(double)engravingHeight.Value;
+ int w=Math.Min(2400,Math.Max(200,b.Width)),h=(int)Math.Ceiling(heightMm/(double)spacing.Value);
  Need(h>0&&h<=2500,L("Modifica passo o larghezza","Adjust pitch or width"));
  var paths=new List<List<PointF>>();
  using(var r=new Bitmap(w,h)){
@@ -882,7 +969,7 @@ class Studio:Form {
  for(int y=0;y<h;y++){int start=-1;
  for(int x=0;x<=w;x++){
  if(x<w&&r.GetPixel(x,y).GetBrightness()*255<(float)threshold.Value){if(start<0)start=x;}
- else if(start>=0){float py=(h-y-.5f)*(float)spacing.Value;
+ else if(start>=0){float py=(float)((h-y-.5)*heightMm/h);
  var p=new List<PointF>{new PointF(start*(float)width.Value/w,py),new PointF(x*(float)width.Value/w,py)};
  if(y%2==1)p.Reverse();paths.Add(p);Need(paths.Count<26000,"Max 26000");start=-1;}}}}
  Generate(paths);}
@@ -1023,6 +1110,10 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.records.Add(new[]{"Test","Demo","2","2","10000","0.02","55","0.23","0.1","0.3","5"});
  app.StoreRecords();app.StoreRecords();var saved=File.ReadAllLines(app.library);Need(saved.Length==1,"save");
  File.Delete(app.library);Directory.Delete(Path.GetDirectoryName(app.library));app.records[app.builtInCount]=saved[0].Split('\t');app.RefreshTools(app.builtInCount);Need(app.feed.Value==400&&app.diam.Value==2&&app.plunge.Value==55,"load");app.SelectRecord(1);
+ var typed=ToolRecord("V bit test","PCB",new[]{3.175M,1M,10000M,.01M,50M,.12M,.05M,.25M,5M},app.NextToolId(),"Vbit",3.175M,.12M,15M);
+ Need(ValidToolRecord(typed)&&ToolType(typed)=="Vbit"&&ToolId(typed)>0&&ToolNumber(typed,14)==.12M,"typed tool record");
+ app.records.Add(typed);app.StoreRecords();var data=File.ReadAllLines(app.library);Need(data.Length==2&&data[1].Split('\t').SequenceEqual(typed),"typed persisted with legacy");File.Delete(app.library);Directory.Delete(Path.GetDirectoryName(app.library));app.SelectRecord(app.records.Count-1);Need(app.freeVbit.Checked&&app.freeTip.Value==.12M&&app.freeAngle.Value==15M&&app.freeBody.Value==3.175M,"V-bit geometry restored");app.records.RemoveAt(app.records.Count-1);app.SelectRecord(1);
+ app.words.Text="O";app.strategy.SelectedIndex=0;app.loops.SelectedIndex=0;app.width.Value=80;app.lockAspect.Checked=false;app.engravingHeight.Value=20;app.TextPath();Need(Math.Abs(app.x1-80)<.05&&Math.Abs(app.y1-20)<.05,"independent engraving dimensions");app.lockAspect.Checked=true;
  app.SelectRecord(0);app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
  app.shape.SelectedIndex=1;app.Contour();Need(app.pts.Count>100,"circle");
  app.operation.SelectedIndex=0;app.SelectRecord(app.builtInCount);app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.approved.Checked=true;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
@@ -1032,4 +1123,5 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  Application.Run(app);return 0;}}
  catch(Exception ex){if(test)File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-error.txt"),ex.ToString());else MessageBox.Show(ex.Message);return 1;}}
 }
+
 
