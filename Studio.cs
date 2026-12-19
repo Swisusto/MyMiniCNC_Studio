@@ -487,6 +487,7 @@ class Studio:Form {
  string SkipPreference{get{return Path.Combine(Path.GetDirectoryName(UpdatePreference),"skip-version-v1.txt");}}
  static bool SkippedVersion(string path,Version v){try{return v!=null&&File.Exists(path)&&File.ReadAllText(path).Trim()==v.ToString(3);}catch{return false;}}
  static void SaveSkippedVersion(string path,Version v){Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,v.ToString(3));}
+ FlowLayoutPanel headerCommands;
  Button updateCheck,updateDownload,updateDismiss;
  Label updateStatus,updateNotes;
  Panel updateBanner;
@@ -567,11 +568,12 @@ class Studio:Form {
   app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.2   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
- var top=new FlowLayoutPanel{Dock=DockStyle.Fill,Height=61,BackColor=navy,Padding=new Padding(9,8,0,0),AutoScroll=true,WrapContents=false};
- top.Controls.Add(new Label{Text="◈  MyMiniCNC",Font=new Font("Segoe UI",13,FontStyle.Bold),ForeColor=mint,Width=209,Height=39,TextAlign=ContentAlignment.MiddleLeft});
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.3   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;
+ var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
  top.Controls.Add(Btn(L("Primi passi","Getting started"),ShowWizard,false));
+ if(!IsProEdition)top.Controls.Add(Btn(L("Scopri PRO","Explore PRO"),()=>Process.Start("https://myminicnc.it/studio-pro"+(en?"-en":"")+".php"),false));
  top.Controls.Add(Btn(en?"IT":"EN",()=>{if(MessageBox.Show(L("Riavviare in inglese? Salva prima i percorsi.","Restart in Italian? Save your paths first."),Text,MessageBoxButtons.YesNo)==DialogResult.Yes){SaveLanguage(!en);Process.Start(Application.ExecutablePath,en?"it":"en");Close();}},false));
  save=Btn(L("Esporta .nc","Export .nc"),Export,true);top.Controls.Add(save);
  side.Dock=DockStyle.Left;side.Width=318;side.Padding=new Padding(12,5,0,12);side.BackColor=navy;side.FlowDirection=FlowDirection.TopDown;side.WrapContents=false;side.AutoScroll=true;
@@ -607,7 +609,10 @@ class Studio:Form {
  support.Controls.Add(Btn(L("Dona al progetto · PayPal","Donate · PayPal"),()=>Process.Start("https://myminicnc.it/dona.php"),true));
  support.Controls.Add(Btn(L("Acquista i file STL · Cults3D","Buy STL files · Cults3D"),()=>Process.Start("https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed"),false));
  support.Controls.Add(Btn(L("Tutorial","Tutorial"),()=>Process.Start("https://myminicnc.it/studio-guide"+(en?"-en":"")+".php"),false));
- var headerBar=new Panel{Dock=DockStyle.Top,Height=61,BackColor=navy};headerBar.Controls.Add(top);headerBar.Controls.Add(CreateUpdateControls());
+ var headerBar=new Panel{Dock=DockStyle.Top,Height=105,BackColor=navy};
+ var titleBar=new Panel{Dock=DockStyle.Top,Height=50,BackColor=navy};titleBar.Controls.Add(brand);titleBar.Controls.Add(CreateUpdateControls());headerBar.Controls.Add(top);headerBar.Controls.Add(titleBar);
+ Action fitHeader=()=>{int used=top.Padding.Horizontal;foreach(Control c in top.Controls)used+=Math.Max(c.Width,c.GetPreferredSize(Size.Empty).Width)+c.Margin.Horizontal;int h=used>headerBar.ClientSize.Width?151:105;if(headerBar.Height!=h)headerBar.Height=h;};
+ headerBar.ClientSizeChanged+=(o,e)=>fitHeader();top.Layout+=(o,e)=>fitHeader();
  Controls.Add(mid);Controls.Add(side);Controls.Add(CreateUpdateBanner());Controls.Add(headerBar);Controls.Add(support);ResetPath();TextPath();
  Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing&&!WizardSeen(wizardMarker))BeginInvoke((Action)(()=>{try{ShowWizard();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
  void Draw(Graphics g){
@@ -828,7 +833,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.tools.SelectedIndex=1;Need(app.diam.Value==3.175M&&!app.approved.Enabled,"tool selection");
  app.cut.Checked=true;bool blocked=false;try{app.Contour();}catch{blocked=true;}Need(blocked,"demo cannot cut");app.cut.Checked=false;
  app.ApplyWizard(0,1,true);app.width.Value=80;app.TextPath();
- app.Show();app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
+ app.Show();app.Refresh();Application.DoEvents();var originalSize=app.Size;app.Size=new Size(880,700);app.PerformLayout();Application.DoEvents();foreach(Control cmd in app.headerCommands.Controls)Need(app.headerCommands.ClientRectangle.Contains(cmd.Bounds),"toolbar command fits: "+cmd.Text);app.Size=originalSize;app.PerformLayout();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
  app.SetUpdateStatus(new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1),app.L("Novità di esempio\n• Miglioramenti al controllo versioni","Example release notes\n• Improved version checks"),true,false);app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"updates-"+label+".png"));}app.SetUpdateStatus(null,null,false,true);
   app.words.Text="B";app.width.Value=60;app.TextPath();Need(app.lastLoops==3,"B rings "+app.lastLoops);
  if(args.Contains("--sample"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"B-dry.nc"),app.output);app.loops.SelectedIndex=2;app.TextPath();Need(app.lastLoops==2,"B holes");
