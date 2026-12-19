@@ -1,4 +1,4 @@
-# MyMiniCNC Studio · Windows 0.5.5 beta
+# MyMiniCNC Studio · Windows 0.5.6 beta
 
 **Updates / Aggiornamenti:** the app can check the public version manifest at startup or with the ↻ button; the new-version banner displays localized release notes and lets you skip that specific version. No automatic download, installation or restart. Click the version button to change the startup-check preference. / Verifica della versione all’avvio e manuale, senza download, installazione o riavvio automatici.
 
@@ -8,17 +8,17 @@
 
 **[Read the complete English tutorial](docs/tutorial-en.md) · [Leggi la guida completa in italiano](docs/tutorial-it.md)**
 
-[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.5/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.5/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
+[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.6/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.6/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
 
 ![MyMiniCNC logo](media/logo.png)
 
-[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.5/MyMiniCNC-Studio.zip)
+[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.6/MyMiniCNC-Studio.zip)
 
 [![MyMiniCNC Studio — animated demo](media/demo.gif)](https://myminicnc.it/index-en.php#studio)
 
 [Watch in English](https://myminicnc.it/studio-en.mp4) · [Guarda in italiano](https://myminicnc.it/studio-it.mp4) · [Video files on GitHub](media/)
 
-[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.5/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
+[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.6/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
 Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser or account required. Choose the optional installer or portable ZIP. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
 
@@ -36,7 +36,7 @@ Experimental beta. Dry run by default. G54, independent manual spindle, single o
 
 Select a job and tool. Manage tools saves current values locally. XY feed is rounded RPM × flutes × chip load. Outside profiles extend into negative coordinates. No holding tabs.
 
-Scegli operazione e utensile. Imposta i dati della fresa per il materiale scelto e salva tramite Gestisci utensili. Profili locali in %LOCALAPPDATA%\MyMiniCNC\tools-v1.tsv. I contorni esterni passano anche in coordinate negative. Nessun ponte di tenuta.
+Scegli operazione e utensile. Imposta i dati della fresa per il materiale scelto e salva tramite Gestisci utensili. Profili locali in %LOCALAPPDATA%\MyMiniCNC\tools-v2.tsv (importazione dei profili v1 se la nuova libreria non esiste). I contorni esterni passano anche in coordinate negative. Nessun ponte di tenuta.
 ## 0.4 · Vector lettering / Incisione vettoriale
 
 Text now follows font outlines by default. Select all edges, outer shapes or holes, then choose on-line, inside or outside radius compensation. Open contours are not single-line font strokes. Raster fill remains optional for text. Images still use raster engraving. Play visualizes sequence only. Tool width is approximate. Feed time excludes rapids, Z and acceleration.
@@ -53,3 +53,13 @@ Il wizard guida alla scelta di lavorazione, materiale e fresa, con esempio a Z l
 [Support the project / Dona al progetto](https://myminicnc.it/dona.php) · [Acquista i file STL / CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
 Installer and portable .exe are unsigned. The installer uses a per-user folder and supports uninstall; it does not remove existing user tool profiles. Links to PayPal and Cults3D are optional and unchecked in the finish page.
+
+
+## 0.5.6 · Tool library and live preview / Libreria utensili e anteprima dinamica
+
+- Graphical shared local tool library: IDs, flat end mills, V-bits, drills, materials and cutting geometry. Legacy v1 profiles can be loaded; sample profiles remain preview-only.
+- Width and height controls for lettering and bitmap images, with optional aspect-ratio lock. PCB Gerber stays at 1:1.
+- Preview regenerates when supported machining settings change. Generate files in a chosen folder; changing settings invalidates existing output and cutting authorization.
+- Libreria utensili grafica condivisa con ID, utensili cilindrici, V-bit, punte, materiali e geometrie. Le impostazioni di esempio sono solo per anteprima.
+- Larghezza e altezza dei testi e delle immagini, con proporzioni bloccabili; Gerber PCB a scala 1:1.
+- Anteprima dinamica e generazione in cartella scelta. Le modifiche annullano il G-code precedente e le conferme di taglio.
