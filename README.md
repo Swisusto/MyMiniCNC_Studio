@@ -1,4 +1,4 @@
-# MyMiniCNC Studio · Windows 0.5.4 beta
+# MyMiniCNC Studio · Windows 0.5.5 beta
 
 **Updates / Aggiornamenti:** the app can check the public version manifest at startup or with the ↻ button; the new-version banner displays localized release notes and lets you skip that specific version. No automatic download, installation or restart. Click the version button to change the startup-check preference. / Verifica della versione all’avvio e manuale, senza download, installazione o riavvio automatici.
 
@@ -8,29 +8,29 @@
 
 **[Read the complete English tutorial](docs/tutorial-en.md) · [Leggi la guida completa in italiano](docs/tutorial-it.md)**
 
-[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.4/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.4/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
+[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.5/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.5/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
 
 ![MyMiniCNC logo](media/logo.png)
 
-[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.4/MyMiniCNC-Studio.zip)
+[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.5/MyMiniCNC-Studio.zip)
 
 [![MyMiniCNC Studio — animated demo](media/demo.gif)](https://myminicnc.it/index-en.php#studio)
 
 [Watch in English](https://myminicnc.it/studio-en.mp4) · [Guarda in italiano](https://myminicnc.it/studio-it.mp4) · [Video files on GitHub](media/)
 
-[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.4/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
+[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.5/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
 Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser or account required. Choose the optional installer or portable ZIP. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
 
-Engrave text and bitmap images in horizontal passes, generate basic PCB isolation from a limited subset of positive metric Gerber files, inspect absolute G21 G90 linear G0/G1 paths, and calculate feed. Use Help & project for instructions.
+Engrave text and bitmap images in horizontal passes, generate basic PCB isolation from a limited positive-polarity Gerber subset with signed/modal coordinates and normalized origin, inspect absolute G21 G90 linear G0/G1 paths, and calculate feed. Use Help & project for instructions.
 
 ## Italiano
 
 Estrai lo ZIP e apri MyMiniCNC-Studio.exe. Il solo eseguibile funziona offline. Puoi usare anche l’installer con disinstallazione e collegamento al menu Start. Eseguibile non firmato. In Aiuto e progetto trovi istruzioni e collegamenti al progetto della fresatrice, venduto separatamente.
 
-Beta sperimentale. Prova a vuoto predefinita. G54, mandrino manuale indipendente, passate multiple tranne PCB. Gerber limitato, griglia 0,04 mm. Controlla che l’isolamento non unisca piste distinte. Nessuna verifica collisioni, connessione macchina o simulazione 3D. Verifica ogni file con un simulatore indipendente e una prova a vuoto sorvegliata.
+Beta sperimentale. Prova a vuoto predefinita. G54, mandrino manuale indipendente, profondità singole o multiple. Gerber limitato a linee rette e aperture C/R, scala 1:1 e origine normalizzata. La larghezza V-bit dipende da punta, angolo e profondità. Il motore blocca le geometrie che si uniscono o scompaiono. Controlla comunque isolamento e specchiatura. Nessuna verifica collisioni, connessione macchina o simulazione 3D. Verifica ogni file con un simulatore indipendente e una prova a vuoto sorvegliata.
 
-Experimental beta. Dry run by default. G54, independent manual spindle, multiple passes except single-pass PCB. Limited Gerber at 0.04 mm grid. Check for merged traces. No collision checks, machine connection or 3D simulation. Independently simulate and dry run under supervision before cutting.
+Experimental beta. Dry run by default. G54, independent manual spindle, single or multiple depths. Limited Gerber (straight tracks and C/R apertures), 1:1 normalized origin. V-bit width depends on tip, included angle and depth. Geometry changes are rejected; independently check isolation and mirroring. No collision checks, machine connection or 3D simulation. Independently simulate and dry run under supervision before cutting.
 
 ## 0.3 · Tool library / Libreria utensili
 
