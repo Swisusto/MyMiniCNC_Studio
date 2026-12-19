@@ -686,6 +686,7 @@ class Studio:Form {
  bool freeGenerating;
  int freeAutoKind=-1;
  string freeAutoData;
+ List<List<PointF>> freeExternalPaths;
  bool FreeVOn(){return freeVbit!=null&&freeVbit.Checked;}
  bool FreeMultiOn(){return freeMulti==null||freeMulti.Checked;}
  decimal FreeZTol(){return freeZTol==null?0:freeZTol.Value;}
@@ -705,9 +706,29 @@ class Studio:Form {
   var contracted=M.Geometry.Combine(geometry,geometry.GetWidenedPathGeometry(pen,FreeCamKernel.Tol,M.ToleranceType.Absolute),M.GeometryCombineMode.Exclude,null,FreeCamKernel.Tol,M.ToleranceType.Absolute);
   Need(FreeCamKernel.Topology(FreeCamKernel.Rings(contracted))==before,L("Riduci il diametro effettivo o ingrandisci la scritta.","Reduce effective diameter or enlarge lettering."));
  }
- void FreeAutoStart(int kind,string data=null){freeAutoKind=kind;if(data!=null)freeAutoData=data;}
- void FreeAutoStop(){freeAutoKind=-1;freeAutoData=null;freeRegen.Stop();}
- void FreeSchedule(){if(freeGenerating||testing||!IsHandleCreated||freeAutoKind<0||operation.SelectedIndex!=freeAutoKind)return;freeRegen.Stop();freeRegen.Start();}
+ void FreeAutoStart(int kind,string data=null){freeAutoKind=kind;freeExternalPaths=null;if(data!=null)freeAutoData=data;}
+ void FreeAutoExternal(List<List<PointF>> paths){FreeAutoStop();freeAutoKind=4;freeExternalPaths=paths.Select(v=>new List<PointF>(v)).ToList();}
+ bool FreeAutoMatches(){return operation.SelectedIndex==freeAutoKind||(freeAutoKind==4&&operation.SelectedIndex==3);}
+ void FreePreviewNow(bool explicitClick){
+  freeRegen.Stop();
+  if(!FreeAutoMatches()){
+   if(!explicitClick||output!=""){canvas.Invalidate();return;}
+   if(operation.SelectedIndex==0)FreeAutoStart(0);
+   else if(operation.SelectedIndex==3)FreeAutoStart(3);
+   else{if(operation.SelectedIndex==1)ImagePath();else Gerber();return;}
+  }
+  freeGenerating=true;
+  try{
+   if(freeAutoKind==0)TextPath();
+   else if(freeAutoKind==1&&freeAutoData!=null){ResetPath();using(var b=new Bitmap(freeAutoData))Raster(b);}
+   else if(freeAutoKind==2&&freeAutoData!=null)Board(freeAutoData);
+   else if(freeAutoKind==3)Contour();
+   else if(freeAutoKind==4&&freeExternalPaths!=null){cut.Checked=false;approved.Checked=false;ResetPath();Generate(freeExternalPaths);}
+  }catch(Exception ex){ResetPath();stat.Text=L("Percorso bloccato: ","Path blocked: ")+ex.Message;}
+  finally{freeGenerating=false;freeRegen.Stop();}
+ }
+ void FreeAutoStop(){freeAutoKind=-1;freeAutoData=null;freeExternalPaths=null;freeRegen.Stop();}
+ void FreeSchedule(){if(freeGenerating||testing||!IsHandleCreated||freeAutoKind<0||!FreeAutoMatches())return;freeRegen.Stop();freeRegen.Start();}
  void FreeGeometryUI(){
   Title(L("04   GEOMETRIA FRESA / PCB","04   CUTTER GEOMETRY / PCB"));
   freeVbit=new CheckBox{Text=L("Fresa conica V-bit","Conical V-bit"),AutoSize=true,ForeColor=mint};side.Controls.Add(freeVbit);
@@ -718,7 +739,7 @@ class Studio:Form {
   Action changed=()=>{InvalidateApproval();ResetPath();display();};freeVbit.CheckedChanged+=(o,e)=>changed();freeMulti.CheckedChanged+=(o,e)=>changed();freeMirror.CheckedChanged+=(o,e)=>changed();
   foreach(var n in new[]{freeTip,freeAngle,freeBody,freeCopper,freeZTol,freeMargin})n.ValueChanged+=(o,e)=>changed();
   depth.ValueChanged+=(o,e)=>display();diam.ValueChanged+=(o,e)=>display();operation.SelectedIndexChanged+=(o,e)=>display();
-  freeRegen.Tick+=(o,e)=>{freeRegen.Stop();if(freeAutoKind<0||operation.SelectedIndex!=freeAutoKind)return;freeGenerating=true;try{if(freeAutoKind==0)TextPath();else if(freeAutoKind==1&&freeAutoData!=null){ResetPath();using(var b=new Bitmap(freeAutoData))Raster(b);}else if(freeAutoKind==2&&freeAutoData!=null)Board(freeAutoData);else if(freeAutoKind==3)Contour();}catch(Exception ex){ResetPath();stat.Text=L("Percorso bloccato: ","Path blocked: ")+ex.Message;}finally{freeGenerating=false;}};
+  freeRegen.Tick+=(o,e)=>FreePreviewNow(false);
   FormClosed+=(o,e)=>freeRegen.Dispose();display();
  }
  void ResetPath(){StopPlay();FreeSchedule();report.Text="";output="";pts.Clear();save.Enabled=false;stat.Text=L("Genera o apri un percorso","Generate or open a path");seek.Maximum=0;canvas.Invalidate();}
@@ -864,7 +885,8 @@ class Studio:Form {
  top.Controls.Add(Btn(L("Primi passi","Getting started"),ShowWizard,false));
  if(!IsProEdition)top.Controls.Add(Btn(L("Scopri PRO","Explore PRO"),()=>Process.Start("https://myminicnc.it/studio-pro"+(en?"-en":"")+".php"),false));
  top.Controls.Add(Btn(en?"IT":"EN",()=>{if(MessageBox.Show(L("Riavviare in inglese? Salva prima i percorsi.","Restart in Italian? Save your paths first."),Text,MessageBoxButtons.YesNo)==DialogResult.Yes){SaveLanguage(!en);Process.Start(Application.ExecutablePath,en?"it":"en");Close();}},false));
- save=Btn(L("Esporta .nc","Export .nc"),Export,true);top.Controls.Add(save);
+ top.Controls.Add(Btn(L("Anteprima percorso","Preview toolpath"),()=>FreePreviewNow(true),false));
+ save=Btn(L("Genera file…","Generate file…"),Export,true);top.Controls.Add(save);
  var sideHost=new Panel{Dock=DockStyle.Left,Width=318,BackColor=navy};
  var sideViewport=new Panel{Dock=DockStyle.Fill,BackColor=navy};
  side.Dock=DockStyle.None;side.Location=Point.Empty;side.Padding=new Padding(12,5,0,12);side.BackColor=navy;side.FlowDirection=FlowDirection.TopDown;side.WrapContents=false;side.AutoScroll=true;
@@ -885,7 +907,7 @@ class Studio:Form {
  approved.Text=L("Dati utensile/macchina verificati","Tool/machine data verified");approved.AutoSize=true;approved.ForeColor=mint;side.Controls.Add(approved);
  approved.CheckedChanged+=(o,e)=>{cut.Enabled=approved.Checked&&SelectedRecord()>=builtInCount;if(!cut.Enabled)cut.Checked=false;ResetPath();};
  cut.Text=L("Abilita taglio reale","Enable real cutting");cut.AutoSize=true;cut.ForeColor=Color.Orange;side.Controls.Add(cut);
- side.Controls.Add(new Label{Width=270,Height=90,Text=L("Predefinito: prova a vuoto a Z libera. Valori di esempio. Mandrino manuale. Rigenera dopo ogni modifica.","Default: dry run at clearance. Sample values. Manual spindle. Regenerate after each change.")});
+ side.Controls.Add(new Label{Width=270,Height=90,Text=L("Predefinito: prova a vuoto a Z libera. Valori di esempio. Mandrino manuale. Anteprima aggiornata dopo le modifiche.","Default: dry run at clearance. Sample values. Manual spindle. Preview updates after changes.")});
  cut.CheckedChanged+=(o,e)=>ResetPath();
  foreach(var n in Params())n.ValueChanged+=(o,e)=>InvalidateApproval();words.TextChanged+=(o,e)=>ResetPath();fonts.SelectedIndexChanged+=(o,e)=>ResetPath();
  var mid=new Panel{Dock=DockStyle.Fill,Padding=new Padding(16)};
@@ -899,7 +921,7 @@ class Studio:Form {
  pcb.Visible=i==2;go.Visible=i!=2;go.Text=i==0?L("Genera testo","Generate text"):i==1?L("Carica immagine","Load image"):L("Genera contorno","Generate contour");
  shape.Visible=offset.Visible=i==3;high.Parent.Visible=i==3&&shape.SelectedIndex==0;
  InvalidateApproval();ResetPath();side.ResumeLayout();};
- operation.SelectedIndexChanged+=(o,e)=>{FreeAutoStop();show();if(operation.SelectedIndex==2)SelectRecord(0);else if(MaterialKey(records[Math.Max(0,SelectedRecord())][1])=="PCB")SelectRecord(1);};
+ operation.SelectedIndexChanged+=(o,e)=>{FreeAutoStop();show();if(operation.SelectedIndex==2)SelectRecord(0);else if(MaterialKey(records[Math.Max(0,SelectedRecord())][1])=="PCB")SelectRecord(1);if(!testing&&IsHandleCreated&&(operation.SelectedIndex==0||operation.SelectedIndex==3)){FreeAutoStart(operation.SelectedIndex);FreeSchedule();}};
  shape.SelectedIndexChanged+=(o,e)=>show();offset.SelectedIndexChanged+=(o,e)=>ResetPath();
  tools.SelectedIndexChanged+=(o,e)=>ApplyTool();materials.SelectedIndexChanged+=(o,e)=>ChangeMaterial();RefreshTools(1);show();
  var support=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=51,BackColor=navy,Padding=new Padding(8,3,0,0),WrapContents=false,AutoScroll=true};
@@ -952,10 +974,14 @@ class Studio:Form {
  b.AppendLine((i==0?"G0":"G1")+" X"+F(path[i].X)+" Y"+F(path[i].Y)+(i==0?"":" F"+feed.Value));
  if(i==0&&cut.Checked)b.AppendLine("G1 Z-"+F((double)(FreeMultiOn()?Math.Min(depth.Value,step.Value*pass):depth.Value))+" F"+plunge.Value);}
  b.AppendLine("G0 Z"+z);Need(b.Length<3000000,L("Troppi segmenti","Too many segments"));}
- b.AppendLine("M5\nM30");string code=b.ToString();Parse(code);output=code;save.Enabled=true;ReportPath();}
- void Export(){if(output=="")return;
+ b.AppendLine("M5\nM30");string code=b.ToString();freeRegen.Stop();Parse(code);output=code;save.Enabled=true;ReportPath();}
+ void Export(){if(freeRegen.Enabled||output=="")return;
  if(MessageBox.Show(summary+"\nØ "+F(FreeDrawWidth())+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+L("G54, Z0 sulla superficie. M5 iniziale e finale, nessun M3. Verifica mandrino, utensile, quote, staffe e limiti. Simula separatamente e prova a vuoto. Esportare?","G54, surface Z0. M5 at start and end, no M3. Check spindle, tool, offsets, clamps and limits. Simulate independently and dry run. Export?"),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
- using(var d=new SaveFileDialog{Filter="G-code|*.nc",FileName=cut.Checked?"studio-cut.nc":"studio-dry.nc"})if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,output,Encoding.ASCII);}
+ using(var d=new FolderBrowserDialog{Description=L("Scegli cartella per il programma CNC","Choose CNC program folder")})if(d.ShowDialog(this)==DialogResult.OK){
+ var name=Path.Combine(d.SelectedPath,cut.Checked?"studio-cut.nc":"studio-dry.nc");
+ if(File.Exists(name)&&MessageBox.Show(L("Sovrascrivere il programma esistente?","Overwrite existing program?"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+ File.WriteAllText(name,output,Encoding.ASCII);MessageBox.Show(L("Programma generato: ","Program generated: ")+name,Text);
+ }}
  void TextPath(){FreeAutoStart(0);ResetPath();if(FreeVOn()){double vd=FreeEffective();Need(strategy.SelectedIndex!=3,L("Per V-bit usa i profili vettoriali.","For V-bit use vector profiles."));}Need(words.Text.Trim().Length>0,"Text?");
  if(strategy.SelectedIndex!=3){VectorText();return;}using(var font=new Font(fonts.Text,120,FontStyle.Regular,GraphicsUnit.Pixel))
  using(var tmp=new Bitmap(1,1))using(var gm=Graphics.FromImage(tmp)){
@@ -1120,6 +1146,10 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.words.Text="O";app.strategy.SelectedIndex=0;app.loops.SelectedIndex=0;app.width.Value=80;app.lockAspect.Checked=false;app.engravingHeight.Value=20;app.TextPath();Need(Math.Abs(app.x1-80)<.05&&Math.Abs(app.y1-20)<.05,"independent engraving dimensions");app.lockAspect.Checked=true;app.Manage();
  app.SelectRecord(0);app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
  app.shape.SelectedIndex=1;app.Contour();Need(app.pts.Count>100,"circle");
+ app.width.Value=70;Need(app.output==""&&!app.save.Enabled,"edit immediately invalidates previous file");app.FreePreviewNow(true);Need(app.output!=""&&app.save.Enabled,"manual contour preview");
+ app.FreeAutoExternal(new List<List<PointF>>{new List<PointF>{new PointF(1,2),new PointF(6,7)}});app.FreePreviewNow(true);Need(app.x1==6&&app.y1==7&&app.output.Contains("G1 X6 Y7"),"cached vector preview");
+ app.depth.Value=.2M;app.FreePreviewNow(false);Need(app.x1==6&&app.output!=""&&!app.output.Contains("Z-"),"cached external geometry remains dry on parameter change");
+ app.FreeAutoStop();app.width.Value=80;
  app.operation.SelectedIndex=0;app.SelectRecord(app.builtInCount);app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.approved.Checked=true;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
  bool reject=false;try{app.Parse("G21 G90\nG2 X1");}catch{reject=true;}Need(reject,"arc");
  app.Parse("G21 G90\nG0 X2 Y3\nG1 X50 Y20");Need(app.x1==50&&app.y1==20,"bounds");
