@@ -1,4 +1,6 @@
-# MyMiniCNC Studio · Windows 0.5.0 beta
+# MyMiniCNC Studio · Windows 0.5.1 beta
+
+**Updates / Aggiornamenti:** the app can check the public version manifest at startup or with Check for updates. No automatic download, installation or restart. Click the version button to change the startup-check preference. / Verifica della versione all’avvio e manuale, senza download, installazione o riavvio automatici.
 
 **From a Windows font to a CNC toolpath, offline.** Choose material and tool, inspect the path and export G-code. Free, open source and bilingual.
 
@@ -6,17 +8,17 @@
 
 **[Read the complete English tutorial](docs/tutorial-en.md) · [Leggi la guida completa in italiano](docs/tutorial-it.md)**
 
-[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
+[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.1/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.1/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
 
 ![MyMiniCNC logo](media/logo.png)
 
-[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio.zip)
+[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.1/MyMiniCNC-Studio.zip)
 
 [![MyMiniCNC Studio — animated demo](media/demo.gif)](https://myminicnc.it/index-en.php#studio)
 
 [Watch in English](https://myminicnc.it/studio-en.mp4) · [Guarda in italiano](https://myminicnc.it/studio-it.mp4) · [Video files on GitHub](media/)
 
-[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.0/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
+[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.1/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
 Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser or account required. Choose the optional installer or portable ZIP. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
 

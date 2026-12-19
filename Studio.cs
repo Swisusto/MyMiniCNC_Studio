@@ -434,8 +434,100 @@ class Studio:Form {
  var n=new NumericUpDown{Minimum=lo,Maximum=hi,DecimalPlaces=digits,Increment=digits==0?1M:0.01M,Value=value,Width=102,Dock=DockStyle.Right,BackColor=ink,ForeColor=white};
  p.Controls.Add(new Label{Text=s,Width=169,Height=26,TextAlign=ContentAlignment.MiddleLeft});n.Controls[0].Paint+=(o,e)=>{var c=(Control)o;e.Graphics.Clear(navy);int x=c.Width/2;foreach(int k in new[]{-1,1}){int y=c.Height/2+k*c.Height/4;e.Graphics.FillPolygon(Brushes.Aquamarine,new[]{new Point(x-3,y-k),new Point(x+3,y-k),new Point(x,y+2*k)});}};p.Controls.Add(n);side.Controls.Add(p);n.ValueChanged+=(o,e)=>ResetPath();return n;}
  void ResetPath(){StopPlay();report.Text="";output="";pts.Clear();save.Enabled=false;stat.Text=L("Genera o apri un percorso","Generate or open a path");seek.Maximum=0;canvas.Invalidate();}
+ // Update notifications only: no updater, download, install, restart or telemetry.
+ static readonly Version InstalledVersion=new Version(System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+ static bool IsProEdition{get{return Application.ProductName.EndsWith(" PRO",StringComparison.Ordinal);}}
+ static string EditionKey{get{return IsProEdition?"PRO":"FREE";}}
+ string UpdatePreference{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),IsProEdition?"MyMiniCNC-Pro":"MyMiniCNC","update-check-v1.txt");}}
+ static bool AutoCheckEnabled(string path){try{return !File.Exists(path)||File.ReadAllText(path).Trim()!="off";}catch{return true;}}
+ static void SaveAutoCheck(string path,bool enabled){Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,enabled?"on":"off");}
+ static Version ParseUpdateManifest(string text,string edition){
+  if(text==null||text.Length>2048||!(edition=="FREE"||edition=="PRO"))throw new FormatException("Invalid update manifest");
+  var lines=text.Replace("\r","").Trim().Split('\n');
+  if(lines.Length!=3||lines[0]!="MYMINICNC-STUDIO-VERSIONS-1")throw new FormatException("Invalid update manifest");
+  var versions=new Dictionary<string,Version>(StringComparer.Ordinal);
+  foreach(var line in lines.Skip(1)){
+   var m=Regex.Match(line,@"\A(FREE|PRO)=([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})\z");
+   Version v;if(!m.Success||!Version.TryParse(m.Groups[2].Value,out v)||versions.ContainsKey(m.Groups[1].Value))throw new FormatException("Invalid update manifest");
+   versions.Add(m.Groups[1].Value,v);
+  }
+  if(versions.Count!=2)throw new FormatException("Invalid update manifest");
+  return versions[edition];
+ }
+ static Version FetchLatestVersion(){
+  // Fixed HTTPS origin and small, non-executable manifest. No remote URLs are trusted.
+  System.Net.ServicePointManager.SecurityProtocol=(System.Net.SecurityProtocolType)3072;
+  var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://myminicnc.it/studio-versions.txt");
+  request.Method="GET";request.AllowAutoRedirect=false;request.Timeout=6000;request.ReadWriteTimeout=6000;
+  request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+  request.UserAgent="MyMiniCNC-Studio-Updates";request.Accept="text/plain";
+  using(var response=(System.Net.HttpWebResponse)request.GetResponse()){
+   if(response.StatusCode!=System.Net.HttpStatusCode.OK||response.ContentLength>2048)throw new IOException("Update manifest unavailable");
+   using(var stream=response.GetResponseStream())using(var bytes=new MemoryStream()){
+    byte[] buffer=new byte[512];int read;
+    while((read=stream.Read(buffer,0,buffer.Length))>0){if(bytes.Length+read>2048)throw new IOException("Manifest too large");bytes.Write(buffer,0,read);}
+    return ParseUpdateManifest(Encoding.ASCII.GetString(bytes.ToArray()),EditionKey);
+   }
+  }
+ }
+ Button updateCheck,updateDownload,updateDismiss;
+ Label updateStatus;
+ bool updateBusy;
+ string OfficialUpdatePage{get{return "https://myminicnc.it/"+(IsProEdition?"studio-pro":"studio-guide")+(en?"-en":"")+".php";}}
+ void ShowUpdateOptions(){
+  using(var form=new Form{Text=L("Versione e aggiornamenti","Version and updates"),StartPosition=FormStartPosition.CenterParent,Size=new Size(490,240),MinimumSize=new Size(455,220),BackColor=navy,ForeColor=white,Font=Font,MinimizeBox=false,MaximizeBox=false}){
+   var p=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};form.Controls.Add(p);
+   p.Controls.Add(new Label{Width=420,Height=32,ForeColor=mint,Text=L("Versione installata: ","Installed version: ")+InstalledVersion.ToString(3)+" · "+EditionKey});
+   var pref=new CheckBox{AutoSize=true,Text=L("Verifica la disponibilità all’avvio","Check for new versions at startup"),Checked=AutoCheckEnabled(UpdatePreference)};
+   p.Controls.Add(pref);p.Controls.Add(new Label{Width=425,Height=52,Text=L("La verifica consulta soltanto il numero di versione sul sito ufficiale. Nessuna installazione automatica.","The check only reads the version number from the official website. Nothing is installed automatically.")});
+   p.Controls.Add(Btn(L("Salva e chiudi","Save and close"),()=>{SaveAutoCheck(UpdatePreference,pref.Checked);form.Close();},true));
+   form.ShowDialog(this);
+  }
+ }
+ void SetUpdateStatus(Version latest,bool manual,bool failed){
+  bool newer=latest!=null&&latest.CompareTo(InstalledVersion)>0;
+  updateDownload.Visible=updateDismiss.Visible=newer;
+  updateStatus.ForeColor=newer?mint:white;
+  updateStatus.Text=newer?L("Nuova versione: ","New version: ")+latest.ToString(3)
+    :manual?(failed?L("Controllo non disponibile","Check unavailable"):L("Sei aggiornato","You are up to date")):"";
+  updateStatus.AccessibleName=updateStatus.Text;
+ }
+ void CheckUpdates(bool manual){
+  if(updateBusy||testing)return;
+  updateBusy=true;updateCheck.Enabled=false;
+  if(manual)updateStatus.Text=L("Verifica in corso…","Checking…");
+  System.Threading.ThreadPool.QueueUserWorkItem(_=>{
+   Version latest=null;try{latest=FetchLatestVersion();}catch{}
+   try{if(IsDisposed||Disposing||!IsHandleCreated)return;
+    BeginInvoke((Action)(()=>{updateBusy=false;updateCheck.Enabled=true;SetUpdateStatus(latest,manual,latest==null);}));
+   }catch(InvalidOperationException){}
+  });
+ }
+ FlowLayoutPanel CreateUpdateBar(){
+  var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=48,BackColor=Color.FromArgb(21,36,49),Padding=new Padding(9,3,0,0),WrapContents=false,AutoScroll=true};
+  var v=Btn("v"+InstalledVersion.ToString(3)+" · "+EditionKey,ShowUpdateOptions,false);v.AccessibleName=L("Versione e preferenze aggiornamenti","Version and update preferences");
+  updateCheck=Btn(L("Verifica aggiornamenti","Check for updates"),()=>CheckUpdates(true),false);
+  updateStatus=new Label{AutoSize=true,MinimumSize=new Size(0,36),Padding=new Padding(8,0,4,0),TextAlign=ContentAlignment.MiddleLeft,ForeColor=white,Font=new Font(Font,FontStyle.Bold)};
+  updateDownload=Btn(L("Scarica nuova versione","Get new version"),()=>Process.Start(OfficialUpdatePage),true);
+  updateDismiss=Btn(L("Chiudi","Dismiss"),()=>{updateStatus.Text="";updateDownload.Visible=updateDismiss.Visible=false;},false);
+  bar.Controls.Add(v);bar.Controls.Add(updateCheck);bar.Controls.Add(updateStatus);bar.Controls.Add(updateDownload);bar.Controls.Add(updateDismiss);
+  updateDownload.Visible=updateDismiss.Visible=false;
+  return bar;
+ }
+ static void UpdateTests(Studio app){
+  const string manifest="MYMINICNC-STUDIO-VERSIONS-1\nFREE=0.5.10\nPRO=0.1.1\n";
+  Need(ParseUpdateManifest(manifest,"FREE").CompareTo(new Version("0.5.9"))>0,"numeric version compare");
+  Need(ParseUpdateManifest(manifest,"PRO").ToString(3)=="0.1.1","edition separation");
+  bool refused=false;try{ParseUpdateManifest(manifest.Replace("PRO=0.1.1","PRO=https://example.com"),"PRO");}catch(FormatException){refused=true;}Need(refused,"invalid manifest refused");
+  refused=false;try{ParseUpdateManifest(manifest.Replace("PRO=","FREE="),"FREE");}catch(FormatException){refused=true;}Need(refused,"duplicate manifest refused");
+  var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"updates.txt");Need(AutoCheckEnabled(path),"default startup check");SaveAutoCheck(path,false);Need(!AutoCheckEnabled(path),"opt-out persists");File.Delete(path);Directory.Delete(Path.GetDirectoryName(path));
+  app.SetUpdateStatus(InstalledVersion,true,false);Need(app.updateStatus.Text.Length>0,"manual update status");
+  var next=new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1);
+  app.SetUpdateStatus(next,true,false);Need(app.updateStatus.Text.Contains(next.ToString(3)),"new version banner");
+  app.SetUpdateStatus(null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
+ }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio   /   0.5.0   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio   /   0.5.1   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=61,BackColor=navy,Padding=new Padding(9,8,0,0),AutoScroll=true,WrapContents=false};
  top.Controls.Add(new Label{Text="◈  MyMiniCNC",Font=new Font("Segoe UI",13,FontStyle.Bold),ForeColor=mint,Width=209,Height=39,TextAlign=ContentAlignment.MiddleLeft});
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -475,8 +567,8 @@ class Studio:Form {
  support.Controls.Add(Btn(L("Dona al progetto · PayPal","Donate · PayPal"),()=>Process.Start("https://myminicnc.it/dona.php"),true));
  support.Controls.Add(Btn(L("Acquista i file STL · Cults3D","Buy STL files · Cults3D"),()=>Process.Start("https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed"),false));
  support.Controls.Add(Btn(L("Tutorial","Tutorial"),()=>Process.Start("https://myminicnc.it/studio-guide"+(en?"-en":"")+".php"),false));
- Controls.Add(mid);Controls.Add(side);Controls.Add(top);Controls.Add(support);ResetPath();TextPath();
- Shown+=(o,e)=>{if(!testing&&!WizardSeen(wizardMarker))BeginInvoke((Action)(()=>{try{ShowWizard();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
+ Controls.Add(mid);Controls.Add(side);Controls.Add(CreateUpdateBar());Controls.Add(top);Controls.Add(support);ResetPath();TextPath();
+ Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing&&!WizardSeen(wizardMarker))BeginInvoke((Action)(()=>{try{ShowWizard();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
  void Draw(Graphics g){
  int w=canvas.Width,h=canvas.Height;g.Clear(ink);
  using(var grid=new Pen(navy)){for(int i=0;i<w;i+=28)g.DrawLine(grid,i,0,i,h);for(int j=0;j<h;j+=28)g.DrawLine(grid,0,j,w,j);}
@@ -671,6 +763,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  bool language=EnglishFor(args);if(!test&&(args.Contains("en")||args.Contains("it")))SaveLanguage(language);
  try{using(var app=new Studio(language)){
  if(test){
+ UpdateTests(app);
  Need(app.output.Contains("G0 Z5")&&!app.output.Contains("Z-"),"dry");
  Need(InEnvelope(new[]{new Pt(0,0,0,true),new Pt(2,3,4,false)},new double[]{0,2,0,3,0,4}),"envelope fits");Need(!InEnvelope(new[]{new Pt(-1,0,0,true)},new double[]{0,2,0,3,0,4}),"envelope rejects");
  Need(app.JobReport().Contains("DRY RUN"),"job report");
@@ -695,6 +788,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.cut.Checked=true;bool blocked=false;try{app.Contour();}catch{blocked=true;}Need(blocked,"demo cannot cut");app.cut.Checked=false;
  app.ApplyWizard(0,1,true);app.width.Value=80;app.TextPath();
  app.Show();app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
+ app.SetUpdateStatus(new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1),true,false);app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"updates-"+label+".png"));}app.SetUpdateStatus(null,false,true);
   app.words.Text="B";app.width.Value=60;app.TextPath();Need(app.lastLoops==3,"B rings "+app.lastLoops);
  if(args.Contains("--sample"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"B-dry.nc"),app.output);app.loops.SelectedIndex=2;app.TextPath();Need(app.lastLoops==2,"B holes");
  app.loops.SelectedIndex=1;app.TextPath();Need(app.lastLoops==1,"B outer");
