@@ -476,6 +476,9 @@ class Studio:Form {
    var toolIcons=ToolIcons();list.SmallImageList=toolIcons;f.Disposed+=(o,e)=>toolIcons.Dispose();
    list.Columns.Add("ID",75);list.Columns.Add(L("Utensile","Tool"),140);list.Columns.Add(L("Tipo","Type"),98);list.Columns.Add("Ø mm",58);list.Columns.Add(L("Tagl.","Flutes"),48);
    list.Resize+=(o,e)=>{list.Columns[1].Width=Math.Max(85,list.ClientSize.Width-75-98-58-48-20);};
+   list.OwnerDraw=true;
+   list.DrawColumnHeader+=(o,e)=>{using(var b=new SolidBrush(navy))e.Graphics.FillRectangle(b,e.Bounds);using(var pen=new Pen(Color.FromArgb(37,50,74)))e.Graphics.DrawLine(pen,e.Bounds.Right-1,e.Bounds.Top,e.Bounds.Right-1,e.Bounds.Bottom);TextRenderer.DrawText(e.Graphics,e.Header.Text,Font,new Rectangle(e.Bounds.X+5,e.Bounds.Y,Math.Max(1,e.Bounds.Width-10),e.Bounds.Height),white,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);};
+   list.DrawItem+=(o,e)=>e.DrawDefault=true;list.DrawSubItem+=(o,e)=>e.DrawDefault=true;
    var search=new TextBox{Dock=DockStyle.Top,BackColor=navy,ForeColor=white,BorderStyle=BorderStyle.FixedSingle};
    var searchLabel=new Label{Dock=DockStyle.Top,Height=27,Text=L("Cerca per utensile, materiale o tipo","Filter by tool, material or type"),ForeColor=mint};
    split.Panel1.Controls.Add(list);split.Panel1.Controls.Add(search);split.Panel1.Controls.Add(searchLabel);
@@ -483,7 +486,7 @@ class Studio:Form {
    var section=new Label{Width=365,Height=30,ForeColor=mint,Font=new Font(Font,FontStyle.Bold),Text=L("IDENTITÀ E GEOMETRIA","IDENTITY AND GEOMETRY")};p.Controls.Add(section);
    var idLabel=new Label{Width=365,Height=27,ForeColor=mint};
    var name=new TextBox{Width=355,MaxLength=50,BackColor=ink,ForeColor=white};var mat=new TextBox{Width=355,MaxLength=48,BackColor=ink,ForeColor=white};
-   var type=new ComboBox{Width=355,DropDownStyle=ComboBoxStyle.DropDownList,BackColor=ink,ForeColor=white};
+   var type=new NightBox{Width=355,DropDownStyle=ComboBoxStyle.DropDownList,BackColor=ink,ForeColor=white};
    type.Items.AddRange(new object[]{ToolTypeLabel("Flat"),ToolTypeLabel("Vbit"),ToolTypeLabel("Drill")});type.SelectedIndex=0;
    p.Controls.Add(idLabel);p.Controls.Add(new Label{Width=355,Height=22,Text=L("Nome utensile","Tool name")});p.Controls.Add(name);p.Controls.Add(new Label{Width=355,Height=22,Text=L("Materiale / profilo","Material / profile")});p.Controls.Add(mat);p.Controls.Add(type);
    Func<string,decimal,decimal,decimal,int,NumericUpDown> number=(label,value,min,max,digits)=>{
