@@ -1,4 +1,9 @@
-# MyMiniCNC Studio · Windows 0.5.7 beta
+# MyMiniCNC Studio · Windows 0.5.8 candidate
+
+**Candidate only:** public downloads below still refer to the verified 0.5.7 release.
+
+Zoom with mouse wheel, pan by dragging, double-click or Fit to reset. Green marks calculated movement; red indicates detected PCB clearance conflicts. A blocked PCB does not generate exportable code. The preview does not certify collision-free machining.
+
 
 **Updates / Aggiornamenti:** the app can check the public version manifest at startup or with the ↻ button; the new-version banner displays localized release notes and lets you skip that specific version. No automatic download, installation or restart. Click the version button to change the startup-check preference. / Verifica della versione all’avvio e manuale, senza download, installazione o riavvio automatici.
 
