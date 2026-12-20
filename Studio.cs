@@ -1105,12 +1105,13 @@ class Studio:Form {
  Func<Pt,PointF> to=p=>map(p.x,p.y);
  using(var copperPath=new GraphicsPath(FillMode.Alternate)){foreach(var ring in freeCopperRings)if(ring.Count>3)copperPath.AddPolygon(ring.Select(q=>map(q.X,q.Y)).ToArray());using(var brush=new SolidBrush(Color.FromArgb(181,131,64)))g.FillPath(brush,copperPath);}
  using(var brush=new SolidBrush(Color.FromArgb(220,244,65,68)))using(var red=new Pen(Color.FromArgb(255,87,87),2))foreach(var ring in freeGapRings)if(ring.Count>3){var a=ring.Select(q=>map(q.X,q.Y)).ToArray();g.FillPolygon(brush,a);g.DrawPolygon(red,a);}
+ using(var labelBack=new SolidBrush(ink))g.FillRectangle(labelBack,0,0,w,48);
  using(var brush=new SolidBrush(white))g.DrawString(L("Rotella: zoom · trascina: sposta · doppio clic: adatta","Wheel: zoom · drag: pan · double-click: fit"),Font,brush,10,8);
  if(pts.Count>=2)using(var brush=new SolidBrush(Color.FromArgb(65,216,128)))g.DrawString(L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
  if(pts.Count<2){using(var brush=new SolidBrush(Color.OrangeRed))g.DrawString(freeGapRings.Count>0?L("Rosso: passaggio insufficiente · esportazione bloccata","Red: insufficient clearance · export blocked"):L("Percorso bloccato · nessuna zona localizzata","Path blocked · no localized region"),Font,brush,10,28);return;}
- k*=previewCamera.Zoom;
+ double drawScale=k*previewCamera.Zoom;
  g.SmoothingMode=SmoothingMode.AntiAlias;
- if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,k*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(Color.FromArgb(65,216,128),1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
+ if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,drawScale*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(Color.FromArgb(65,216,128),1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
  b.DashStyle=DashStyle.Dash;for(int i=1;i<=seek.Value;i++)if(!pts[i].rapid||rapids.Checked)g.DrawLine(pts[i].rapid?b:a,to(pts[i-1]),to(pts[i]));}
  Pt last=pts[seek.Value];PointF m=to(last);g.FillEllipse(Brushes.White,m.X-4,m.Y-4,8,8);
  stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino CNC","CUT · G54 · CNC spindle"):L("PROVA A VUOTO · G54","DRY RUN · G54"));}
