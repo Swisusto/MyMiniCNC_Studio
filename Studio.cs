@@ -693,9 +693,6 @@ class Studio:Form {
  play=Btn("▶ Play",()=>{if(animate.Enabled){StopPlay();return;}if(pts.Count<2)return;if(seek.Value==seek.Maximum)seek.Value=0;animate.Start();play.Text="Ⅱ Stop";},false);
  animate.Tick+=(o,e)=>{seek.Value=Math.Min(seek.Maximum,seek.Value+Math.Max(1,seek.Maximum/180));if(seek.Value>=seek.Maximum)StopPlay();};
  bar.Controls.Add(play);
- bar.Controls.Add(Btn("+",()=>{previewCamera.ZoomAt(1.25,new PointF(canvas.Width/2f,canvas.Height/2f),canvas.ClientSize);canvas.Invalidate();},false));
- bar.Controls.Add(Btn("−",()=>{previewCamera.ZoomAt(.8,new PointF(canvas.Width/2f,canvas.Height/2f),canvas.ClientSize);canvas.Invalidate();},false));
- bar.Controls.Add(Btn(L("Adatta","Fit"),()=>{previewCamera.Reset();canvas.Invalidate();},false));
  footprint.Text=L("Impronta fresa","Tool width");rapids.Text=L("Rapidi","Rapids");rapids.Checked=true;
  foreach(var c in new[]{footprint,rapids}){c.AutoSize=true;c.Margin=new Padding(8,10,6,0);c.CheckedChanged+=(o,e)=>canvas.Invalidate();bar.Controls.Add(c);}
  bar.Controls.Add(Btn(L("Controllo ingombro","Check envelope"),JobCheck,false));
@@ -1069,9 +1066,13 @@ class Studio:Form {
  foreach(var n in Params())n.ValueChanged+=(o,e)=>InvalidateApproval();words.TextChanged+=(o,e)=>ResetPath();fonts.SelectedIndexChanged+=(o,e)=>ResetPath();
  var mid=new Panel{Dock=DockStyle.Fill,Padding=new Padding(16)};
  stat.Dock=DockStyle.Bottom;stat.Height=58;stat.TextAlign=ContentAlignment.MiddleLeft;seek.Dock=DockStyle.Bottom;seek.TickStyle=TickStyle.None;seek.ValueChanged+=(o,e)=>canvas.Invalidate();
- var cap=new Label{Dock=DockStyle.Top,Height=38,Text=L("VISTA XY    /    Ambra  ·  avanzamento      Blu-grigio  ·  rapido      Bianco  ·  posizione","XY VIEW    /    Amber  ·  feed      Blue-gray  ·  rapid      White  ·  position"),ForeColor=mint};
+ var cap=new Label{Dock=DockStyle.Top,Height=38,Text=L("VISTA XY    /    Verde  ·  percorso      Blu-grigio  ·  rapido      Bianco  ·  posizione","XY VIEW    /    Green  ·  toolpath      Blue-gray  ·  rapid      White  ·  position"),ForeColor=mint};
  canvas.Dock=DockStyle.Fill;previewCamera.Attach(canvas,()=>false);canvas.Paint+=(o,e)=>Draw(e.Graphics);mid.Controls.Add(canvas);mid.Controls.Add(cap);mid.Controls.Add(seek);mid.Controls.Add(stat);
- var viewActions=new FlowLayoutPanel{Dock=DockStyle.Top,Height=49,WrapContents=false,Padding=new Padding(0,3,0,0),BackColor=navy};viewActions.Controls.Add(previewMain);viewActions.Controls.Add(save);mid.Controls.Add(viewActions);
+ var viewActions=new FlowLayoutPanel{Dock=DockStyle.Top,Height=49,WrapContents=false,Padding=new Padding(0,3,0,0),BackColor=navy};viewActions.Controls.Add(previewMain);viewActions.Controls.Add(save);
+ foreach(var pair in new[]{new KeyValuePair<string,Action>("+",()=>{previewCamera.ZoomAt(1.25,new PointF(canvas.Width/2f,canvas.Height/2f),canvas.ClientSize);canvas.Invalidate();}),new KeyValuePair<string,Action>("−",()=>{previewCamera.ZoomAt(.8,new PointF(canvas.Width/2f,canvas.Height/2f),canvas.ClientSize);canvas.Invalidate();}),new KeyValuePair<string,Action>(L("Adatta","Fit"),()=>{previewCamera.Reset();canvas.Invalidate();})}){
+  var zoomBtn=Btn(pair.Key,pair.Value,false);zoomBtn.AutoSize=false;zoomBtn.Width=pair.Key.Length==1?34:66;zoomBtn.Padding=new Padding(0);viewActions.Controls.Add(zoomBtn);
+ }
+ mid.Controls.Add(viewActions);
  
  var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else Contour();},true);
  side.Controls.Add(go);side.Controls.SetChildIndex(go,2);side.Controls.SetChildIndex(pcb,3);
@@ -1319,7 +1320,14 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  var ball=ToolRecord("Ball test","Other",new[]{2M,2M,10000M,.01M,50M,.1M,.1M,.25M,5M},app.NextToolId(),"Ball",2M,0,90,3.175M,1M);Need(ball.Length==18&&ValidToolRecord(ball)&&ToolNumber(ball,16)==3.175M&&!ToolRealXY(ToolType(ball)),"v3 ball geometry and cut gate");var badBall=(string[])ball.Clone();badBall[17]="0.1";Need(!ValidToolRecord(badBall),"wrong ball radius rejected");
  ball[11]=(ToolId(typed)+1).ToString(ci);app.records.Add(typed);app.records.Add(ball);Directory.CreateDirectory(Path.GetDirectoryName(app.library));string previousFile=Path.Combine(Path.GetDirectoryName(app.library),"tools-v2.tsv");File.WriteAllText(previousFile,string.Join("\t",typed));app.StoreRecords();var data=File.ReadAllLines(app.library);Need(data.Length==3&&data[1].Split('\t').SequenceEqual(typed)&&data[2].Split('\t').SequenceEqual(ball),"v3 persisted with legacy and v2");Need(File.ReadAllText(previousFile)==string.Join("\t",typed),"migration preserves legacy file");app.SelectRecord(app.records.Count-1);Need(!app.approved.Enabled&&!app.cut.Enabled,"unsupported ball geometry does not enable cutting");app.records.RemoveAt(app.records.Count-1);File.Delete(previousFile);File.Delete(app.library);Directory.Delete(Path.GetDirectoryName(app.library));app.SelectRecord(app.records.Count-1);Need(app.freeVbit.Checked&&app.freeTip.Value==.12M&&app.freeAngle.Value==15M&&app.freeBody.Value==3.175M,"V-bit geometry restored");app.records.RemoveAt(app.records.Count-1);app.SelectRecord(1);
  app.words.Text="O";app.strategy.SelectedIndex=0;app.loops.SelectedIndex=0;app.width.Value=80;app.lockAspect.Checked=false;app.engravingHeight.Value=20;app.TextPath();Need(Math.Abs(app.x1-80)<.05&&Math.Abs(app.y1-20)<.05,"independent engraving dimensions");app.lockAspect.Checked=true;app.Manage();
- app.SelectRecord(0);app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
+ app.SelectRecord(0);app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");
+ app.operation.SelectedIndex=2;app.freeVbit.Checked=false;app.diam.Value=.3M;app.depth.Value=.1M;
+ app.Board("%FSLAX46Y46*%%MOMM*%%LPD*%%ADD10C,1*%D10*%TO.N,A*%X0Y-2000000D03*%TO.N,B*%X1200000D03*M02*");
+ Need(app.freeGapRings.Count>0&&app.pts.Count==0&&app.output==""&&!app.save.Enabled,"blocked free gap retained for preview");
+ app.previewCamera.ZoomAt(4,new PointF(app.canvas.Width/2f,app.canvas.Height/2f),app.canvas.ClientSize);app.Refresh();Application.DoEvents();
+ using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-pcb-gap-"+label+".png"));}
+ app.diam.Value=.08M;app.FreePreviewNow(true);Need(app.freeGapRings.Count==0&&app.save.Enabled,"smaller cutter clears red gap");
+ app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
  app.shape.SelectedIndex=1;app.Contour();Need(app.pts.Count>100,"circle");
  app.width.Value=70;Need(app.output==""&&!app.save.Enabled,"edit immediately invalidates previous file");app.FreePreviewNow(true);Need(app.output!=""&&app.save.Enabled,"manual contour preview");
  app.FreeAutoExternal(new List<List<PointF>>{new List<PointF>{new PointF(1,2),new PointF(6,7)}});app.FreePreviewNow(true);Need(app.x1==6&&app.y1==7&&app.output.Contains("G1 X6 Y7"),"cached vector preview");
