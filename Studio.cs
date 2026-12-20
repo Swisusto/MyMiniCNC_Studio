@@ -1357,6 +1357,7 @@ class Studio:Form {
  Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing)BeginInvoke((Action)(()=>{try{ChooseWorkspace();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
  // The XYZ camera is strictly view-only. A dry-run file remains at safe Z;
  // the optional dashed projection represents the proposed depth series only.
+ Color PreviewCutColor(){return freeCopperRings.Count>0?Color.Gold:Color.FromArgb(65,216,128);}
  void DrawFreeXYZ(Graphics g,int w,int h){
   if(w<80||h<80)return;g.SmoothingMode=SmoothingMode.AntiAlias;
   double loZ=pts.Min(p=>p.z),hiZ=pts.Max(p=>p.z);if(freePlannedDepths.Count>0)loZ=Math.Min(loZ,freePlannedDepths.Min(r=>r.Min(p=>p.z)));
@@ -1366,13 +1367,13 @@ class Studio:Form {
   Func<double,double,double,PointF> map=(x,y,z)=>{var q=previewCamera.Project(x,y,z);return previewCamera.Map(new PointF((float)(w/2+(q.X-(ax+bx)/2)*scale),(float)(h/2+(q.Y-(ay+by)/2)*scale)),canvas.ClientSize);};
   Func<Pt,PointF> to=p=>map(p.x,p.y,p.z);
   using(var plane=new Pen(Color.FromArgb(110,132,151,179),1){DashStyle=DashStyle.Dash})g.DrawPolygon(plane,new[]{map(lx,ly,0),map(rx,ly,0),map(rx,ry,0),map(lx,ry,0)});
-  using(var planPen=new Pen(Color.FromArgb(65,216,128),1.2f){DashStyle=DashStyle.Dot})foreach(var path in freePlannedDepths)if(path.Count>1)g.DrawLines(planPen,path.Select(to).ToArray());
-  using(var cutPen=new Pen(Color.FromArgb(65,216,128),1.5f))using(var rapidPen=new Pen(Color.FromArgb(115,132,151,179),1){DashStyle=DashStyle.Dash})using(var zp=new Pen(Color.Orange,1.3f)){
+  using(var planPen=new Pen(PreviewCutColor(),1.2f){DashStyle=DashStyle.Dot})foreach(var path in freePlannedDepths)if(path.Count>1)g.DrawLines(planPen,path.Select(to).ToArray());
+  using(var cutPen=new Pen(PreviewCutColor(),1.5f))using(var rapidPen=new Pen(Color.FromArgb(115,132,151,179),1){DashStyle=DashStyle.Dash})using(var zp=new Pen(Color.Orange,1.3f)){
    for(int i=1;i<=seek.Value&&i<pts.Count;i++){var a=pts[i-1];var b=pts[i];if(b.rapid&&!rapids.Checked)continue;g.DrawLine(b.rapid||!cut.Checked&&output!=""?rapidPen:a.z!=b.z?zp:cutPen,to(a),to(b));}
   }
   var zero=map(0,0,0);using(var p=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(p,zero.X-5,zero.Y-5,10,10);g.DrawLine(p,zero,map(0,0,hiZ));}g.DrawString("G54",Font,Brushes.DeepSkyBlue,zero.X+6,zero.Y+4);
   using(var bg=new SolidBrush(ink))g.FillRectangle(bg,0,0,w,48);
-  using(var b=new SolidBrush(white)){g.DrawString(freePlannedDepths.Count>0?L("Verde tratteggiato: taglio teorico · grigio: programma a vuoto","Dotted green: planned cut · grey: actual dry run"):L("Verde: percorso · ambra: movimento Z · grigio: rapido","Green: path · amber: Z motion · grey: rapid"),Font,b,10,8);
+  using(var b=new SolidBrush(white)){g.DrawString(freePlannedDepths.Count>0?(freeCopperRings.Count>0?L("Giallo tratteggiato: taglio teorico · grigio: prova a vuoto","Dotted yellow: planned cut · grey: dry run"):L("Verde tratteggiato: taglio teorico · grigio: programma a vuoto","Dotted green: planned cut · grey: actual dry run")):(freeCopperRings.Count>0?L("Giallo: isolamento · ambra: Z · grigio: rapido","Yellow: isolation · amber: Z · grey: rapid"):L("Verde: percorso · ambra: movimento Z · grigio: rapido","Green: path · amber: Z motion · grey: rapid")),Font,b,10,8);
   g.DrawString(L("Z minima programma: ","Program Z minimum: ")+F(pts.Skip(1).Min(p=>p.z))+" mm"+(freePlannedDepths.Count>0?L(" | Z obiettivo: "," | Target Z: ")+F(loZ)+" mm":""),Font,b,10,28);}
  }
  void Draw(Graphics g){
@@ -1387,15 +1388,15 @@ class Studio:Form {
  Func<double,double,PointF> map=(x,y)=>previewCamera.Map(new PointF((float)(w/2+(x-(rx+lx)/2)*k),(float)(centerY-(y-(ry+ly)/2)*k)),canvas.ClientSize);
  Func<Pt,PointF> to=p=>map(p.x,p.y);
  using(var copperPath=new GraphicsPath(FillMode.Alternate)){foreach(var ring in freeCopperRings)if(ring.Count>3)copperPath.AddPolygon(ring.Select(q=>map(q.X,q.Y)).ToArray());using(var brush=new SolidBrush(Color.FromArgb(181,131,64)))g.FillPath(brush,copperPath);}
- using(var brush=new SolidBrush(Color.FromArgb(220,244,65,68)))using(var red=new Pen(Color.FromArgb(255,87,87),2))foreach(var ring in freeGapRings)if(ring.Count>3){var a=ring.Select(q=>map(q.X,q.Y)).ToArray();g.FillPolygon(brush,a);g.DrawPolygon(red,a);float xlo=a.Min(q=>q.X),xhi=a.Max(q=>q.X),ylo=a.Min(q=>q.Y),yhi=a.Max(q=>q.Y);float mw=Math.Max(12,xhi-xlo+4),mh=Math.Max(12,yhi-ylo+4);g.DrawEllipse(red,(xlo+xhi-mw)/2,(ylo+yhi-mh)/2,mw,mh);}
+ using(var brush=new SolidBrush(Color.FromArgb(220,244,65,68)))using(var red=new Pen(Color.FromArgb(255,87,87),3.5f))foreach(var ring in freeGapRings)if(ring.Count>3){var a=ring.Select(q=>map(q.X,q.Y)).ToArray();g.FillPolygon(brush,a);g.DrawPolygon(red,a);float xlo=a.Min(q=>q.X),xhi=a.Max(q=>q.X),ylo=a.Min(q=>q.Y),yhi=a.Max(q=>q.Y);float mw=Math.Max(12,xhi-xlo+4),mh=Math.Max(12,yhi-ylo+4);g.DrawEllipse(red,(xlo+xhi-mw)/2,(ylo+yhi-mh)/2,mw,mh);}
  using(var labelBack=new SolidBrush(ink))g.FillRectangle(labelBack,0,0,w,48);
  using(var brush=new SolidBrush(white))g.DrawString(L("Rotella: zoom · trascina: sposta · doppio clic: adatta","Wheel: zoom · drag: pan · double-click: fit"),Font,brush,10,8);
- if(pts.Count>=2)using(var brush=new SolidBrush(Color.FromArgb(65,216,128)))g.DrawString(L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
+ if(pts.Count>=2)using(var brush=new SolidBrush(PreviewCutColor()))g.DrawString(freeCopperRings.Count>0?L("Giallo: isolamento · non verifica collisioni","Yellow: isolation · not collision verification"):L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
  var zero=map(0,0);if(zero.X>=0&&zero.X<=w&&zero.Y>=48&&zero.Y<=h){using(var pen=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(pen,zero.X-5,zero.Y-5,10,10);g.DrawLine(pen,zero.X-8,zero.Y,zero.X+8,zero.Y);g.DrawLine(pen,zero.X,zero.Y-8,zero.X,zero.Y+8);}g.DrawString("G54",Font,Brushes.DeepSkyBlue,Math.Max(0,Math.Min(w-46,zero.X+8)),Math.Max(48,Math.Min(h-22,zero.Y-18)));}
  if(pts.Count<2){using(var brush=new SolidBrush(Color.OrangeRed))g.DrawString(freeGapRings.Count>0?L("Rosso: passaggio insufficiente · esportazione bloccata","Red: insufficient clearance · export blocked"):L("Percorso bloccato · nessuna zona localizzata","Path blocked · no localized region"),Font,brush,10,28);return;}
  double drawScale=k*previewCamera.Zoom;
  g.SmoothingMode=SmoothingMode.AntiAlias;
- if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,drawScale*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(Color.FromArgb(65,216,128),1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
+ if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,drawScale*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(PreviewCutColor(),1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
  b.DashStyle=DashStyle.Dash;for(int i=1;i<=seek.Value;i++)if(!pts[i].rapid||rapids.Checked)g.DrawLine(pts[i].rapid?b:a,to(pts[i-1]),to(pts[i]));}
  Pt last=pts[seek.Value];PointF m=to(last);g.FillEllipse(Brushes.White,m.X-4,m.Y-4,8,8);
  stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino CNC","CUT · G54 · CNC spindle"):L("PROVA A VUOTO · G54","DRY RUN · G54"));}
@@ -1625,7 +1626,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.previewCamera.ZoomAt(4,new PointF(app.canvas.Width/2f,app.canvas.Height/2f),app.canvas.ClientSize);app.Refresh();Application.DoEvents();
  using(var plot=new Bitmap(app.canvas.Width,app.canvas.Height)){app.canvas.DrawToBitmap(plot,new Rectangle(Point.Empty,plot.Size));bool redVisible=false;for(int yy=48;yy<plot.Height&&!redVisible;yy++)for(int xx=0;xx<plot.Width;xx++){var c=plot.GetPixel(xx,yy);if(c.R>180&&c.G<110&&c.B<120){redVisible=true;break;}}Need(redVisible,"Red clearance region visible after zoom");}
  using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-pcb-gap-"+label+".png"));}
- app.diam.Value=.08M;app.FreePreviewNow(true);Need(app.freeGapRings.Count==0&&app.save.Enabled,"smaller cutter clears red gap");
+ app.diam.Value=.08M;app.FreePreviewNow(true);Need(app.freeGapRings.Count==0&&app.save.Enabled,"smaller cutter clears red gap");Need(app.PreviewCutColor()==Color.Gold,"PCB path color is yellow");
  app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
  app.shape.SelectedIndex=1;app.Contour();Need(app.pts.Count>100,"circle");
  string logo="<svg xmlns='http://www.w3.org/2000/svg' width='40mm' height='20mm' viewBox='0 0 40 20'><path d='M1 2 L20 2 L20 12'/><circle cx='30' cy='10' r='5'/></svg>";
