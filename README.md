@@ -1,4 +1,4 @@
-# MyMiniCNC Studio · Windows 0.5.8 candidate
+# MyMiniCNC Studio · Windows 0.5.9 candidate
 
 **Candidate only:** public downloads below still refer to the verified 0.5.7 release.
 
@@ -71,3 +71,7 @@ Installer and portable .exe are unsigned. The installer uses a per-user folder a
 
 ## 0.5.7 · Workspaces / Aree di lavoro
 Choose PCB or CNC at launch. Shared tool library; text, images and contours in CNC; basic Gerber in PCB. PRO advanced tools require a license. New dark palette. Software tested, no physical CNC verification.
+
+
+### SVG and private fonts
+Import TTF/OTF with a supported regular style for text engraving. Contour milling → SVG logo / paths supports physical SVG dimensions and scaling: centerline for open/mixed paths and inside/outside only for valid closed contours. Convert unsupported SVG text/effects to vector paths. Each CNC operation can be exported under an explicit filename. No machine collision guarantee.

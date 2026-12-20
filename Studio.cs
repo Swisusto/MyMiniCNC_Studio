@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Xml;
+using System.Drawing.Text;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -11,6 +13,107 @@ using System.Diagnostics;
 using System.Linq;
 using W=System.Windows;
 using M=System.Windows.Media;
+
+static class SimpleSvg {
+ static readonly CultureInfo CI=CultureInfo.InvariantCulture;
+ const string Number=@"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?";
+ static void Check(bool good,string message){if(!good)throw new FormatException(message);}
+ static double Num(string s){double n;Check(double.TryParse(s,NumberStyles.Float,CI,out n)&&!double.IsNaN(n)&&!double.IsInfinity(n)&&Math.Abs(n)<=1000000,"Invalid CAD coordinate");return n;}
+ static double[] Values(string s){var ms=Regex.Matches(s,Number);Check(Regex.IsMatch(Regex.Replace(s,Number,""),@"\A[\s,]*\z"),"Invalid CAD values");return ms.Cast<Match>().Select(m=>Num(m.Value)).ToArray();}
+ static double Attr(XmlElement e,string k,double fallback=0){return e.HasAttribute(k)?Num(e.GetAttribute(k)):fallback;}
+ static double Mm(string s){var m=Regex.Match(s.Trim(),"^("+Number+@")(mm|cm|in|pt|pc|px)?$");Check(m.Success,"SVG physical length required");var n=Num(m.Groups[1].Value);string u=m.Groups[2].Value;return n*(u=="mm"?1:u=="cm"?10:u=="in"?25.4:u=="pt"?25.4/72:u=="pc"?25.4/6:25.4/96);}
+ static PointF Pt(double x,double y){Check(!double.IsNaN(x)&&!double.IsNaN(y)&&Math.Abs(x)<=10000&&Math.Abs(y)<=10000,"CAD coordinate exceeds 10000 mm");return new PointF((float)x,(float)y);}
+ static void Add(List<List<PointF>> paths,List<PointF> path,ref long count){
+  Check(path.Count>=2&&path.Any(p=>p!=path[0]),"Degenerate CAD path");count+=path.Count+3;Check(count<119000&&paths.Count<10000,"CAD path exceeds complexity budget");paths.Add(path);
+ }
+ static M.Matrix Transform(string raw){
+  var result=M.Matrix.Identity;var ms=Regex.Matches(raw,@"([A-Za-z]+)\s*\(([^()]*)\)");
+  Check(Regex.IsMatch(Regex.Replace(raw,@"([A-Za-z]+)\s*\(([^()]*)\)",""),@"\A[\s,]*\z"),"Invalid SVG transform");
+  foreach(Match m in ms){var a=Values(m.Groups[2].Value);var t=M.Matrix.Identity;switch(m.Groups[1].Value){
+   case "matrix":Check(a.Length==6,"matrix");t=new M.Matrix(a[0],a[1],a[2],a[3],a[4],a[5]);break;
+   case "translate":Check(a.Length==1||a.Length==2,"translate");t.Translate(a[0],a.Length==2?a[1]:0);break;
+   case "scale":Check(a.Length==1||a.Length==2,"scale");t.Scale(a[0],a.Length==2?a[1]:a[0]);break;
+   case "rotate":Check(a.Length==1||a.Length==3,"rotate");if(a.Length==1)t.Rotate(a[0]);else t.RotateAt(a[0],a[1],a[2]);break;
+   case "skewX":Check(a.Length==1,"skewX");t.Skew(a[0],0);break;
+   case "skewY":Check(a.Length==1,"skewY");t.Skew(0,a[0]);break;
+   default:throw new FormatException("SVG transform "+m.Groups[1].Value);
+  }t.Append(result);result=t;}
+  Check(result.HasInverse,"Singular SVG transform");return result;
+ }
+ internal static List<List<PointF>> Svg(string xml){
+  var doc=new XmlDocument{XmlResolver=null};using(var sr=new StringReader(xml))using(var rd=XmlReader.Create(sr,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=4000000}))doc.Load(rd);
+  var root=doc.DocumentElement;Check(root!=null&&root.LocalName=="svg"&&root.NamespaceURI=="http://www.w3.org/2000/svg","SVG root");
+  Check(root.HasAttribute("width")&&root.HasAttribute("height"),"SVG width and height required");
+  double w=Mm(root.GetAttribute("width")),h=Mm(root.GetAttribute("height"));Check(w>0&&h>0&&w<=10000&&h<=10000,"SVG physical dimensions");
+  double[] box=root.HasAttribute("viewBox")?Values(root.GetAttribute("viewBox")):new[]{0.0,0.0,w*96/25.4,h*96/25.4};
+  Check(box.Length==4&&box[2]>0&&box[3]>0,"SVG viewBox");
+  var par=root.GetAttribute("preserveAspectRatio").Trim();double sx=w/box[2],sy=h/box[3],ox=0,oy=0;
+  if(par!="none"){
+   if(par=="")par="xMidYMid meet";var a=par.Split(new[]{' ','\t'},StringSplitOptions.RemoveEmptyEntries);
+   Check(a.Length<=2&&Regex.IsMatch(a[0],"^x(Min|Mid|Max)Y(Min|Mid|Max)$")&&(a.Length==1||a[1]=="meet"),"SVG slice alignment not supported");
+   double s=Math.Min(sx,sy);ox=(w-box[2]*s)*(a[0].StartsWith("xMin")?0:a[0].StartsWith("xMid")?.5:1);oy=(h-box[3]*s)*(a[0].EndsWith("YMin")?0:a[0].EndsWith("YMid")?.5:1);sx=sy=s;
+  }
+  var physical=new M.Matrix(sx,0,0,-sy,ox-box[0]*sx,h-oy+box[1]*sy);
+  var paths=new List<List<PointF>>();long count=0;int nodes=0;
+  Action<XmlElement,M.Matrix,int> visit=null;visit=(e,parent,level)=>{
+   Check(level<=32&&++nodes<=30000&&e.NamespaceURI==root.NamespaceURI,"SVG nesting or namespace");
+   // CSS and effects are not silently ignored. Paint-only inline declarations
+   // from common vector editors are accepted; geometry-changing ones are not.
+   foreach(string blocked in new[]{"clip-path","mask","filter","marker-start","marker-mid","marker-end","stroke-dasharray","class","display","visibility"})Check(!e.HasAttribute(blocked),"Unsupported SVG attribute: "+blocked);
+   if(e.HasAttribute("style"))foreach(string decl in e.GetAttribute("style").Split(';')){
+    if(String.IsNullOrWhiteSpace(decl))continue;var kv=decl.Split(new[]{':'},2);
+    Check(kv.Length==2&&new[]{"fill","stroke","stroke-width","stroke-linecap","stroke-linejoin","stroke-miterlimit","fill-rule","fill-opacity","stroke-opacity","opacity","paint-order"}.Contains(kv[0].Trim())&&!kv[1].Contains("url("),"SVG style changes unsupported geometry");
+   }
+   var t=Transform(e.GetAttribute("transform"));t.Append(parent);M.Geometry geo=null;
+   switch(e.LocalName){
+    case "svg":Check(level==0,"Nested SVG");goto case "g";
+    case "g":foreach(XmlNode n in e.ChildNodes)if(n is XmlElement)visit((XmlElement)n,t,level+1);return;
+    case "title":case "desc":case "metadata":return;
+    case "path":geo=M.Geometry.Parse(e.GetAttribute("d"));break;
+    case "circle":case "ellipse":{
+     double rx=Attr(e,e.LocalName=="circle"?"r":"rx"),ry=Attr(e,e.LocalName=="circle"?"r":"ry");Check(rx>0&&ry>0,"SVG radius");geo=new M.EllipseGeometry(new W.Point(Attr(e,"cx"),Attr(e,"cy")),rx,ry);break;}
+    case "rect":{
+     double rw=Attr(e,"width"),rh=Attr(e,"height"),rx=Attr(e,"rx",Attr(e,"ry")),ry=Attr(e,"ry",rx);
+     Check(rw>0&&rh>0&&rx>=0&&ry>=0,"SVG rect");geo=new M.RectangleGeometry(new W.Rect(Attr(e,"x"),Attr(e,"y"),rw,rh),Math.Min(rx,rw/2),Math.Min(ry,rh/2));break;}
+    case "line":geo=new M.LineGeometry(new W.Point(Attr(e,"x1"),Attr(e,"y1")),new W.Point(Attr(e,"x2"),Attr(e,"y2")));break;
+    case "polyline":case "polygon":{var a=Values(e.GetAttribute("points"));Check(a.Length>=4&&a.Length%2==0,"SVG points");var figure=new M.PathFigure{StartPoint=new W.Point(a[0],a[1]),IsClosed=e.LocalName=="polygon",IsFilled=false};for(int i=2;i<a.Length;i+=2)figure.Segments.Add(new M.LineSegment(new W.Point(a[i],a[i+1]),true));geo=new M.PathGeometry(new[]{figure});break;}
+    default:throw new FormatException("Unsupported SVG element: "+e.LocalName+" (convert to paths)");
+   }
+   // Geometry.Parse may return a frozen WPF Freezable; clone before changing its transform.
+   if(geo.IsFrozen)geo=geo.Clone();
+   geo.Transform=new M.MatrixTransform(t);
+   var flat=geo.GetFlattenedPathGeometry(.015,M.ToleranceType.Absolute);
+   foreach(var f in flat.Figures){
+    var p=new List<PointF>();Action<W.Point> v=q=>{var pt=Pt(q.X,q.Y);if(p.Count==0||p.Last()!=pt)p.Add(pt);};
+    v(f.StartPoint);foreach(var seg in f.Segments){var line=seg as M.LineSegment;if(line!=null)v(line.Point);else{var poly=seg as M.PolyLineSegment;Check(poly!=null,"Flattened SVG segment");foreach(var q in poly.Points)v(q);}}
+    if(f.IsClosed&&p.Last()!=p[0])p.Add(p[0]);Add(paths,p,ref count);
+   }
+  };
+  visit(root,physical,0);Check(paths.Count>0,"No SVG geometry");return paths;
+ }
+ static double Dist(PointF a,PointF b){double x=(double)a.X-b.X,y=(double)a.Y-b.Y;return Math.Sqrt(x*x+y*y);}
+ internal static double Travel(List<List<PointF>> paths){var pos=new PointF(0,0);double d=0;foreach(var p in paths){d+=Dist(pos,p[0]);pos=p.Last();}return d;}
+ // Greedy nearest endpoints; reversing an open path is permissible only for
+ // this centerline preview. Closed paths retain orientation and exact segments.
+ internal static List<List<PointF>> Optimize(List<List<PointF>> src){
+  Check(src!=null&&src.Count>0&&src.Count<=4000,"Path optimizer: 1–4000 paths");
+  var remaining=src.Select(p=>new List<PointF>(p)).ToList();var result=new List<List<PointF>>();var pos=new PointF(0,0);
+  while(remaining.Count>0){
+   int best=0;bool rev=false;double min=Double.MaxValue;
+   for(int i=0;i<remaining.Count;i++){var p=remaining[i];double a=Dist(pos,p[0]),b=p[0]==p.Last()?Double.MaxValue:Dist(pos,p.Last());if(Math.Min(a,b)<min){min=Math.Min(a,b);best=i;rev=b<a;}}
+   var chosen=remaining[best];remaining.RemoveAt(best);if(rev)chosen.Reverse();result.Add(chosen);pos=chosen.Last();
+  }
+  return Travel(result)<=Travel(src)?result:src.Select(p=>new List<PointF>(p)).ToList();
+ }
+ internal static void SelfTest(){
+  string svg="<svg xmlns='http://www.w3.org/2000/svg' width='40mm' height='20mm' viewBox='0 0 40 20'><g transform='translate(2 3) scale(2)'><path d='M1,1 l4,0 q2,1 3,2 a2,2 0 0 1 4,0'/></g><ellipse cx='20' cy='10' rx='3' ry='2'/><rect x='30' y='3' width='8' height='6' rx='1'/></svg>";
+  var p=Svg(svg);Check(p.Count==3&&p[0].Count>8&&Dist(p[0][0],new PointF(4,15))<.001&&p[1][0]==p[1].Last(),"SVG transformed curves and closed shapes");
+  var x=new List<List<PointF>>{new List<PointF>{new PointF(100,0),new PointF(101,0)},new List<PointF>{new PointF(2,0),new PointF(1,0)},new List<PointF>{new PointF(4,0),new PointF(5,0)}};
+  var o=Optimize(x);Check(o.Count==3&&o[0][0].X==1&&Travel(o)<Travel(x),"Centerline rapid travel optimization");
+  bool refused=false;try{Svg(svg.Replace("<ellipse","<ellipse clip-path='url(#clip)'"));}catch(FormatException){refused=true;}Check(refused,"SVG clip rejected");
+ }
+}
+
 
 static class FreeCamKernel {
  internal const double Tol=.005, Guard=.025;
@@ -665,7 +768,39 @@ class Studio:Form {
    f.ShowDialog(owner);if(uiError!=null)throw uiError;
   }
  }
- void Contour(){FreeAutoStart(3);ResetPath();float a=(float)width.Value,b=shape.SelectedIndex==0?(float)high.Value:a;
+ List<List<PointF>> svgLogo;
+ PrivateFontCollection importedFonts;string importedFontLabel,importedFamily;
+ FontFamily SelectedFontFamily(){return importedFonts!=null&&fonts.Text==importedFontLabel?new FontFamily(importedFamily,importedFonts):new FontFamily(fonts.Text);}
+ void LoadPersonalFont(){
+  string path=Pick("Font (*.ttf;*.otf)|*.ttf;*.otf");if(path!=null)UsePersonalFont(path);
+ }
+ void UsePersonalFont(string path){var candidate=new PrivateFontCollection();
+  try{candidate.AddFontFile(path);var f=candidate.Families.FirstOrDefault(q=>q.IsStyleAvailable(FontStyle.Regular));Need(f!=null,L("Font non supportato oppure senza stile normale.","Font unsupported or has no regular style."));string name=f.Name;
+   if(importedFontLabel!=null)fonts.Items.Remove(importedFontLabel);if(importedFonts!=null)importedFonts.Dispose();importedFonts=candidate;candidate=null;importedFamily=name;importedFontLabel="File · "+name;fonts.Items.Add(importedFontLabel);fonts.SelectedItem=importedFontLabel;InvalidateApproval();ResetPath();
+  }finally{if(candidate!=null)candidate.Dispose();}
+ }
+ void LoadLogo(){
+  string path=Pick("SVG (*.svg)|*.svg");if(path==null)return;var parsed=SimpleSvg.Svg(File.ReadAllText(path));svgLogo=parsed;previewCamera.Reset();InvalidateApproval();
+  var all=parsed.SelectMany(q=>q).ToList();float x=all.Max(q=>q.X)-all.Min(q=>q.X),y=all.Max(q=>q.Y)-all.Min(q=>q.Y);decimal span=(decimal)(x>.001f?x:y);if(span>=width.Minimum&&span<=width.Maximum)width.Value=span;
+  Contour();
+ }
+ static List<List<PointF>> LogoPaths(List<List<PointF>> input,double target,int mode,double diameter){
+  Need(input!=null&&input.Count>0&&target>0&&mode>=0&&mode<=2,"SVG logo input");
+  var all=input.SelectMany(q=>q).ToList();double x0=all.Min(q=>q.X),y0=all.Min(q=>q.Y),w=all.Max(q=>q.X)-x0,h=all.Max(q=>q.Y)-y0,k=target/(w>.001?w:h);Need(k>0&&!Double.IsInfinity(k)&&!Double.IsNaN(k),"SVG logo size");
+  var paths=input.Select(r=>r.Select(q=>new PointF((float)((q.X-x0)*k),(float)((q.Y-y0)*k))).ToList()).ToList();
+  if(mode==0)return paths;
+  Need(paths.All(q=>q.Count>=4&&q[0]==q.Last()),"SVG_OPEN_CENTERLINE_ONLY");
+  var geom=new M.PathGeometry{FillRule=M.FillRule.EvenOdd};foreach(var r in paths){var f=new M.PathFigure{StartPoint=new W.Point(r[0].X,r[0].Y),IsClosed=true,IsFilled=true};foreach(var q in r.Skip(1).Take(r.Count-2))f.Segments.Add(new M.LineSegment(new W.Point(q.X,q.Y),true));geom.Figures.Add(f);}
+  var outline=geom.GetOutlinedPathGeometry(.005,M.ToleranceType.Absolute);string topology=FreeCamKernel.Topology(FreeCamKernel.Rings(outline));
+  var border=outline.GetWidenedPathGeometry(new M.Pen(M.Brushes.Black,diameter){LineJoin=M.PenLineJoin.Round},.005,M.ToleranceType.Absolute);
+  var offsetGeom=M.Geometry.Combine(outline,border,mode==1?M.GeometryCombineMode.Exclude:M.GeometryCombineMode.Union,null,.005,M.ToleranceType.Absolute);
+  Need(FreeCamKernel.Topology(FreeCamKernel.Rings(offsetGeom))==topology,"SVG_OFFSET_TOPOLOGY");var result=Rings(offsetGeom);Need(result.Count>0&&result.Count==paths.Count,"SVG_OFFSET_TOPOLOGY");
+  return result.OrderByDescending(r=>result.Count(q=>q!=r&&ContainsPoint(q,r[0]))).ToList();
+ }
+ void Contour(){FreeAutoStart(3);ResetPath();if(shape.SelectedIndex==2){
+  if(svgLogo==null){stat.Text=L("Carica un logo SVG. Le tracce aperte usano Centro linea.","Load an SVG logo. Open paths use Centerline.");return;}
+  try{Generate(LogoPaths(svgLogo,(double)width.Value,offset.SelectedIndex,FreeEffective()));}catch(Exception ex){throw new FormatException(ex.Message=="SVG_OPEN_CENTERLINE_ONLY"?L("Tracce aperte: scegli Centro linea. Per interno/esterno usa solo contorni chiusi.","Open paths: choose Centerline. Inside/outside requires closed contours."):ex.Message=="SVG_OFFSET_TOPOLOGY"?L("La compensazione modifica i bordi: riduci il diametro o ingrandisci il logo.","Offset alters the boundaries: reduce cutter diameter or enlarge the logo."):ex.Message);}return;
+ }float a=(float)width.Value,b=shape.SelectedIndex==0?(float)high.Value:a;
  float d=(float)FreeEffective()/2*(offset.SelectedIndex==1?-1:offset.SelectedIndex==2?1:0);
  Need(a+2*d>0&&b+2*d>0,L("Fresa troppo grande","Tool too large"));
  var path=new List<PointF>();
@@ -763,7 +898,7 @@ class Studio:Form {
  if(path.Count>=4)paths.Add(path);
  }return paths;}
  void VectorText(){
- using(var family=new FontFamily(fonts.Text))using(var gp=new GraphicsPath(FillMode.Winding)){
+ using(var family=SelectedFontFamily())using(var gp=new GraphicsPath(FillMode.Winding)){
  gp.AddString(words.Text,family,(int)FontStyle.Regular,1024,PointF.Empty,StringFormat.GenericTypographic);
  var box=gp.GetBounds();Need(box.Width>0&&box.Height>0,"Font?");
  float k=(float)width.Value/box.Width;float ky=lockAspect==null||lockAspect.Checked?k:(float)engravingHeight.Value/box.Height;
@@ -1032,7 +1167,7 @@ class Studio:Form {
   app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.8   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.9   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),ChooseWorkspace,true);top.Controls.Add(workspaceButton);
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -1048,14 +1183,14 @@ class Studio:Form {
  sideViewport.Controls.Add(side);sideHost.Controls.Add(sideViewport);sideHost.Controls.Add(sideScroll);
  Action fitSide=()=>{side.Size=new Size(sideViewport.ClientSize.Width+SystemInformation.VerticalScrollBarWidth,sideViewport.ClientSize.Height);};sideViewport.SizeChanged+=(o,e)=>fitSide();fitSide();
  InitTools();Dark(words);Dark(fonts);words.Width=272;words.Text="MyMiniCNC";words.MaxLength=50;side.Controls.Add(words);
- fonts.Width=272;fonts.DropDownStyle=ComboBoxStyle.DropDownList;foreach(var f in FontFamily.Families)if(f.IsStyleAvailable(FontStyle.Regular))fonts.Items.Add(f.Name);fonts.SelectedItem="Arial";if(fonts.SelectedIndex<0)fonts.SelectedIndex=0;side.Controls.Add(fonts);
+ fonts.Width=272;fonts.DropDownStyle=ComboBoxStyle.DropDownList;foreach(var f in FontFamily.Families)if(f.IsStyleAvailable(FontStyle.Regular))fonts.Items.Add(f.Name);fonts.SelectedItem="Arial";if(fonts.SelectedIndex<0)fonts.SelectedIndex=0;side.Controls.Add(fonts);var customFont=Btn(L("Carica font TTF / OTF…","Load TTF / OTF font…"),LoadPersonalFont,false);customFont.Width=272;side.Controls.Add(customFont);FormClosed+=(o,e)=>{if(importedFonts!=null){importedFonts.Dispose();importedFonts=null;}};
  width=Field(L("Larghezza mm","Width mm"),80,1,1000,1);
  lockAspect=new CheckBox{Text=L("Mantieni proporzioni","Keep aspect ratio"),AutoSize=true,Checked=true,ForeColor=white};side.Controls.Add(lockAspect);
  engravingHeight=Field(L("Altezza testo/immagine mm","Text/image height mm"),40,1,1000,1);
  lockAspect.CheckedChanged+=(o,e)=>{engravingHeight.Parent.Visible=!lockAspect.Checked&&(operation.SelectedIndex==0||operation.SelectedIndex==1);InvalidateApproval();ResetPath();};engravingHeight.ValueChanged+=(o,e)=>InvalidateApproval();
  spacing=Field(L("Passo righe mm","Line pitch mm"),0.25M,0.02M,5,2);threshold=Field(L("Soglia","Threshold"),150,1,254,0);
  
- SelectBox(shape,L("Rettangolo","Rectangle"),L("Cerchio · larghezza = Ø","Circle · width = Ø"));SelectBox(offset,L("Centro linea","Centerline"),L("Interno","Inside"),L("Esterno","Outside"));high=Field(L("Altezza mm","Height mm"),40,1,1000,1);
+ SelectBox(shape,L("Rettangolo","Rectangle"),L("Cerchio · larghezza = Ø","Circle · width = Ø"),L("Logo SVG / tracce","SVG logo / paths"));SelectBox(offset,L("Centro linea","Centerline"),L("Interno","Inside"),L("Esterno","Outside"));high=Field(L("Altezza mm","Height mm"),40,1,1000,1);
  var pcb=new FlowLayoutPanel{Width=280,Height=46};pcb.Controls.Add(Btn("Gerber…",Gerber,false));pcb.Controls.Add(Btn(L("Esempio","Example"),()=>{ResetPath();Board(Example);},false));side.Controls.Add(pcb);
  Title(L("03   LAVORAZIONE","03   MACHINING"));step=Field(L("Max per passata","Max per pass"),.1M,.01M,5,2);safe=Field(L("Z libera mm","Clearance mm"),5,0.5M,100,2);depth=Field(L("Profondità mm","Depth mm"),0.1M,0.001M,5,3);feed=Field("XY mm/min",300,1,10000,0);plunge=Field("Z mm/min",60,1,2000,0);
  approved.Text=L("Dati utensile/macchina verificati","Tool/machine data verified");approved.AutoSize=true;approved.ForeColor=mint;side.Controls.Add(approved);
@@ -1074,10 +1209,10 @@ class Studio:Form {
  }
  mid.Controls.Add(viewActions);
  
- var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else Contour();},true);
+ var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else if(shape.SelectedIndex==2)LoadLogo();else Contour();},true);
  side.Controls.Add(go);side.Controls.SetChildIndex(go,2);side.Controls.SetChildIndex(pcb,3);
- SetupVector(mid); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();SyncWorkspace();words.Visible=fonts.Visible=i==0;width.Parent.Visible=i!=2;lockAspect.Visible=i==0||i==1;engravingHeight.Parent.Visible=(i==0||i==1)&&!lockAspect.Checked;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;spacing.Parent.Visible=threshold.Parent.Visible=i==1||(i==0&&strategy.SelectedIndex==3);
- pcb.Visible=i==2;go.Visible=i!=2;go.Text=i==0?L("Genera testo","Generate text"):i==1?L("Carica immagine","Load image"):L("Genera contorno","Generate contour");
+ SetupVector(mid);side.Controls.SetChildIndex(customFont,6); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();SyncWorkspace();words.Visible=fonts.Visible=customFont.Visible=i==0;width.Parent.Visible=i!=2;lockAspect.Visible=i==0||i==1;engravingHeight.Parent.Visible=(i==0||i==1)&&!lockAspect.Checked;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;spacing.Parent.Visible=threshold.Parent.Visible=i==1||(i==0&&strategy.SelectedIndex==3);
+ pcb.Visible=i==2;go.Visible=i!=2;go.Text=i==0?L("Genera testo","Generate text"):i==1?L("Carica immagine","Load image"):shape.SelectedIndex==2?L("Carica logo SVG","Load SVG logo"):L("Genera contorno","Generate contour");
  shape.Visible=offset.Visible=i==3;high.Parent.Visible=i==3&&shape.SelectedIndex==0;
  InvalidateApproval();ResetPath();side.ResumeLayout();};
  operation.SelectedIndexChanged+=(o,e)=>{FreeAutoStop();show();if(operation.SelectedIndex==2)SelectRecord(0);else if(MaterialKey(records[Math.Max(0,SelectedRecord())][1])=="PCB")SelectRecord(1);if(!testing&&IsHandleCreated&&(operation.SelectedIndex==0||operation.SelectedIndex==3)){FreeAutoStart(operation.SelectedIndex);FreeSchedule();}};
@@ -1153,13 +1288,14 @@ class Studio:Form {
  }
  void Export(){if(freeRegen.Enabled||output=="")return;Need(VerifyCycle(output,cut.Checked,F((double)safe.Value),rpm.Value),"Invalid spindle cycle");
  if(MessageBox.Show(summary+"\nØ "+F(FreeDrawWidth())+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+(cut.Checked?L("Taglio reale: M3 al regime impostato, attesa 10 s, risalita Z, M5 e rientro X0 Y0 G54. Conferma mandrino CNC configurato (non laser), RPM raggiunti, zero pezzo e spazio libero lungo il rientro. Esportare?","Real cut: M3 at set RPM, 10 s dwell, Z retract, M5 and G54 X0 Y0 return. Confirm spindle configured (not laser), speed attained, work zero and clear return path. Export?"):L("Prova a vuoto: mandrino spento, nessun affondo. Rientro X0 Y0 G54 a Z libera. Verifica staffaggi, quote e limiti. Esportare?","Dry run: spindle off, no plunge. Return G54 X0 Y0 at clearance. Check clamps, clearance and limits. Export?")),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+ if(operation.SelectedIndex!=2){using(var d=new SaveFileDialog{Filter="G-code|*.nc",FileName=cut.Checked?"studio-cut.nc":"studio-dry.nc",OverwritePrompt=true})if(d.ShowDialog(this)==DialogResult.OK){File.WriteAllText(d.FileName,output,Encoding.ASCII);MessageBox.Show(L("Programma generato: ","Program generated: ")+d.FileName,Text);}return;}
  using(var d=new FolderBrowserDialog{Description=L("Scegli cartella per il programma CNC","Choose CNC program folder")})if(d.ShowDialog(this)==DialogResult.OK){
  var name=Path.Combine(d.SelectedPath,cut.Checked?"studio-cut.nc":"studio-dry.nc");
  if(File.Exists(name)&&MessageBox.Show(L("Sovrascrivere il programma esistente?","Overwrite existing program?"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
  File.WriteAllText(name,output,Encoding.ASCII);MessageBox.Show(L("Programma generato: ","Program generated: ")+name,Text);
  }}
  void TextPath(){FreeAutoStart(0);ResetPath();if(FreeVOn()){double vd=FreeEffective();Need(strategy.SelectedIndex!=3,L("Per V-bit usa i profili vettoriali.","For V-bit use vector profiles."));}Need(words.Text.Trim().Length>0,"Text?");
- if(strategy.SelectedIndex!=3){VectorText();return;}using(var font=new Font(fonts.Text,120,FontStyle.Regular,GraphicsUnit.Pixel))
+ if(strategy.SelectedIndex!=3){VectorText();return;}using(var family=SelectedFontFamily())using(var font=new Font(family,120,FontStyle.Regular,GraphicsUnit.Pixel))
  using(var tmp=new Bitmap(1,1))using(var gm=Graphics.FromImage(tmp)){
  var sz=gm.MeasureString(words.Text,font);
  using(var b=new Bitmap((int)Math.Ceiling(sz.Width)+8,(int)Math.Ceiling(sz.Height)+8)){
@@ -1266,7 +1402,7 @@ GETTING STARTED
 On first launch the wizard helps you choose an operation, tool and dry-run example. Reopen it from Getting started. Cancel leaves the workspace unchanged; Skip suppresses automatic display.
 
 TOOLS AND CONTOURS
-Choose operation and profile. Choose the material: aluminum, plastic, softwood, hardwood, PCB or other. DEMO profiles are preview only; values differ per tool/material but are not cutting recommendations. Save a personal profile and verify actual tool and machine data before enabling cutting. Set effective diameter, flutes, RPM and chip load from manufacturer data for your material. XY = RPM × flutes × chip load. Set plunge, depth and step separately. Manage tools saves current values by material. Spindle speed is not controlled.
+Choose operation and profile. Choose the material: aluminum, plastic, softwood, hardwood, PCB or other. DEMO profiles are preview only; values differ per tool/material but are not cutting recommendations. Save a personal profile and verify actual tool and machine data before enabling cutting. Set effective diameter, flutes, RPM and chip load from manufacturer data for your material. XY = RPM × flutes × chip load. Set plunge, depth and step separately. Manage tools saves current values by material. The spindle is commanded by the selected real-cut mode; dry run keeps it off.
 Use cylindrical cutters for contours. Origin at nominal lower left. Outside offsets use negative coordinates. Segmented circles. No tabs. Raster pitch is independent of diameter.
 
 01   TEXT AND IMAGES
@@ -1314,6 +1450,8 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.Show();app.Refresh();Application.DoEvents();var originalSize=app.Size;app.Size=new Size(880,700);app.PerformLayout();Application.DoEvents();foreach(Control cmd in app.headerCommands.Controls)Need(app.headerCommands.ClientRectangle.Contains(cmd.Bounds),"toolbar command fits: "+cmd.Text);Need(app.save.Parent.Controls.Cast<Control>().All(c=>app.save.Parent.ClientRectangle.Contains(c.Bounds)),"preview and file generation controls fit");Need(app.versionButton.Height==app.updateCheck.Height&&app.versionButton.Top==app.updateCheck.Top,"matching update button heights and alignment");Need(app.sideScroll.MaximumOffset>0,"scrolling available");app.sideScroll.ScrollTo(app.sideScroll.MaximumOffset);Application.DoEvents();Need(app.sideScroll.Offset>0&&Math.Abs(app.sideScroll.Offset-app.sideScroll.MaximumOffset)<=2,"dark scrollbar reaches bottom");app.sideScroll.ScrollTo(0);Application.DoEvents();Need(app.sideScroll.Offset==0,"dark scrollbar returns to top");app.Size=originalSize;app.PerformLayout();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
  app.SetUpdateStatus(new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1),app.L("Novità di esempio\n• Miglioramenti al controllo versioni","Example release notes\n• Improved version checks"),true,false);app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"updates-"+label+".png"));}app.SetUpdateStatus(null,null,false,true);
   app.words.Text="B";app.width.Value=60;app.TextPath();Need(app.lastLoops==3,"B rings "+app.lastLoops);
+ string fontPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts),"arial.ttf");if(File.Exists(fontPath)){app.UsePersonalFont(fontPath);app.TextPath();Need(app.output!=""&&app.fonts.Text.StartsWith("File · "),"Private TTF font generates toolpath");app.fonts.SelectedItem="Arial";app.TextPath();}
+
  if(args.Contains("--sample"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"B-dry.nc"),app.output);app.loops.SelectedIndex=2;app.TextPath();Need(app.lastLoops==2,"B holes");
  app.loops.SelectedIndex=1;app.TextPath();Need(app.lastLoops==1,"B outer");
  app.words.Text="O";app.diam.Value=1;app.strategy.SelectedIndex=1;app.TextPath();Need(Math.Abs(app.x1-59.5)<.05,"inside O "+app.x1);
@@ -1337,6 +1475,11 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.diam.Value=.08M;app.FreePreviewNow(true);Need(app.freeGapRings.Count==0&&app.save.Enabled,"smaller cutter clears red gap");
  app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
  app.shape.SelectedIndex=1;app.Contour();Need(app.pts.Count>100,"circle");
+ string logo="<svg xmlns='http://www.w3.org/2000/svg' width='40mm' height='20mm' viewBox='0 0 40 20'><path d='M1 2 L20 2 L20 12'/><circle cx='30' cy='10' r='5'/></svg>";
+ var logoPaths=SimpleSvg.Svg(logo);Need(logoPaths.Count==2&&logoPaths[0].First()!=logoPaths[0].Last()&&logoPaths[1].First()==logoPaths[1].Last(),"SVG open and closed paths preserved");
+ app.shape.SelectedIndex=2;app.svgLogo=logoPaths;app.width.Value=40;app.offset.SelectedIndex=0;app.Contour();Need(app.output!=""&&app.pts.Count>4,"SVG logo centerline generated");
+ bool blockedLogo=false;try{LogoPaths(logoPaths,40,1,1);}catch{blockedLogo=true;}Need(blockedLogo,"SVG offsets reject open and mixed paths");
+ var closedLogo=logoPaths.Skip(1).ToList();var inLogo=LogoPaths(closedLogo,10,1,1);var outLogo=LogoPaths(closedLogo,10,2,1);Need(inLogo[0].Min(q=>q.X)>.4&&outLogo[0].Min(q=>q.X)<-.4,"SVG closed inside/outside offset");app.shape.SelectedIndex=1;app.offset.SelectedIndex=0;app.Contour();
  app.width.Value=70;Need(app.output==""&&!app.save.Enabled,"edit immediately invalidates previous file");app.FreePreviewNow(true);Need(app.output!=""&&app.save.Enabled,"manual contour preview");
  app.FreeAutoExternal(new List<List<PointF>>{new List<PointF>{new PointF(1,2),new PointF(6,7)}});app.FreePreviewNow(true);Need(app.x1==6&&app.y1==7&&app.output.Contains("G1 X6 Y7"),"cached vector preview");
  app.depth.Value=.2M;app.FreePreviewNow(false);Need(app.x1==6&&app.output!=""&&!app.output.Contains("Z-"),"cached external geometry remains dry on parameter change");
@@ -1352,5 +1495,6 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  Application.Run(app);return 0;}}
  catch(Exception ex){if(test)File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-error.txt"),ex.ToString());else MessageBox.Show(ex.Message);return 1;}}
 }
+
 
 
