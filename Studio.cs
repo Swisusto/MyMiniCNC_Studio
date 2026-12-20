@@ -382,12 +382,21 @@ class NightScrollBar:Control {
  protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
  protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
 }
+// Shared G54 workpiece frame: origin choices use nominal geometry/stock, not toolpath bounds.
+internal static class OriginFrame {
+ internal static W.Point Anchor(int index,double width,double height){
+  if(index<0||index>5||double.IsNaN(width)||double.IsNaN(height)||double.IsInfinity(width)||double.IsInfinity(height)||width<0||height<0)throw new FormatException("Invalid G54 workpiece frame");
+  return new W.Point(width*(index%3)/2,height*(index/3));
+ }
+ internal static string[] Names(bool en){return en?new[]{"Lower left","Lower centre","Lower right","Upper left","Upper centre","Upper right"}:new[]{"In basso a sinistra","In basso al centro","In basso a destra","In alto a sinistra","In alto al centro","In alto a destra"};}
+}
 class Studio:Form {
  static CultureInfo ci=CultureInfo.InvariantCulture;
  // Navy and amber theme. Legacy mint field is the visual accent, not a safety state.
  static Color ink=Color.FromArgb(17,24,39), navy=Color.FromArgb(25,34,54), mint=Color.FromArgb(245,172,69), white=Color.WhiteSmoke;
 
  ComboBox operation=new NightBox(),tools=new NightBox(),materials=new NightBox(),shape=new NightBox(),offset=new NightBox();
+ ComboBox workOrigin=new NightBox();double lastOriginWidth,lastOriginHeight,externalOriginWidth=-1,externalOriginHeight=-1;
  ComboBox cncOperation=new NightBox();Button workspaceButton;bool syncingWorkspace;bool PcbWorkspace{get{return operation.SelectedIndex==2;}}
  void SetWorkspace(bool pcb){int target=pcb?2:(cncOperation.SelectedIndex==1?1:cncOperation.SelectedIndex==2?3:0);operation.SelectedIndex=target;}
  void SyncWorkspace(){syncingWorkspace=true;try{operation.Visible=false;cncOperation.Visible=!PcbWorkspace;if(!PcbWorkspace){int i=operation.SelectedIndex==3?2:operation.SelectedIndex;cncOperation.SelectedIndex=Math.Max(0,Math.Min(2,i));}if(workspaceButton!=null)workspaceButton.Text=PcbWorkspace?L("Area PCB","PCB workspace"):L("Area CNC","CNC workspace");}finally{syncingWorkspace=false;}}
@@ -799,14 +808,14 @@ class Studio:Form {
  }
  void Contour(){FreeAutoStart(3);ResetPath();if(shape.SelectedIndex==2){
   if(svgLogo==null){stat.Text=L("Carica un logo SVG. Le tracce aperte usano Centro linea.","Load an SVG logo. Open paths use Centerline.");return;}
-  try{Generate(LogoPaths(svgLogo,(double)width.Value,offset.SelectedIndex,FreeEffective()));}catch(Exception ex){throw new FormatException(ex.Message=="SVG_OPEN_CENTERLINE_ONLY"?L("Tracce aperte: scegli Centro linea. Per interno/esterno usa solo contorni chiusi.","Open paths: choose Centerline. Inside/outside requires closed contours."):ex.Message=="SVG_OFFSET_TOPOLOGY"?L("La compensazione modifica i bordi: riduci il diametro o ingrandisci il logo.","Offset alters the boundaries: reduce cutter diameter or enlarge the logo."):ex.Message);}return;
+  try{var all=svgLogo.SelectMany(r=>r).ToList();double w=all.Max(q=>q.X)-all.Min(q=>q.X),h=all.Max(q=>q.Y)-all.Min(q=>q.Y),k=(double)width.Value/(w>.001?w:h);Generate(LogoPaths(svgLogo,(double)width.Value,offset.SelectedIndex,FreeEffective()),w*k,h*k);}catch(Exception ex){throw new FormatException(ex.Message=="SVG_OPEN_CENTERLINE_ONLY"?L("Tracce aperte: scegli Centro linea. Per interno/esterno usa solo contorni chiusi.","Open paths: choose Centerline. Inside/outside requires closed contours."):ex.Message=="SVG_OFFSET_TOPOLOGY"?L("La compensazione modifica i bordi: riduci il diametro o ingrandisci il logo.","Offset alters the boundaries: reduce cutter diameter or enlarge the logo."):ex.Message);}return;
  }float a=(float)width.Value,b=shape.SelectedIndex==0?(float)high.Value:a;
  float d=(float)FreeEffective()/2*(offset.SelectedIndex==1?-1:offset.SelectedIndex==2?1:0);
  Need(a+2*d>0&&b+2*d>0,L("Fresa troppo grande","Tool too large"));
  var path=new List<PointF>();
  if(shape.SelectedIndex==0)path.AddRange(new[]{new PointF(-d,-d),new PointF(a+d,-d),new PointF(a+d,b+d),new PointF(-d,b+d),new PointF(-d,-d)});
  else{int segments=Math.Max(120,(int)Math.Ceiling(Math.PI*Math.Sqrt((a/2+d)/.01)));for(int i=0;i<segments;i++){double t=i*Math.PI*2/segments;path.Add(new PointF(a/2+(a/2+d)*(float)Math.Cos(t),a/2+(a/2+d)*(float)Math.Sin(t)));}path.Add(path[0]);}
- Generate(new List<List<PointF>>{path});}
+ Generate(new List<List<PointF>>{path},a,b);}
 
 
  ComboBox strategy=new NightBox(),loops=new NightBox();
@@ -935,7 +944,7 @@ class Studio:Form {
  var ring=remaining[choice];remaining.RemoveAt(choice);at=ring[first];
  var route=ring.Skip(first).Take(ring.Count-first-1).Concat(ring.Take(first)).ToList();route.Add(at);resultPaths.Add(route);
  }}
- lastLoops=resultPaths.Count;Generate(resultPaths);}}
+ lastLoops=resultPaths.Count;Generate(resultPaths,(double)width.Value,box.Height*ky);}}
 
  bool en;
  string L(string a,string b){return en?b:a;}
@@ -996,7 +1005,7 @@ class Studio:Form {
   Need(FreeCamKernel.Topology(FreeCamKernel.Rings(contracted))==before,L("Riduci il diametro effettivo o ingrandisci la scritta.","Reduce effective diameter or enlarge lettering."));
  }
  void FreeAutoStart(int kind,string data=null){freeAutoKind=kind;freeExternalPaths=null;if(data!=null)freeAutoData=data;}
- void FreeAutoExternal(List<List<PointF>> paths){FreeAutoStop();freeAutoKind=4;freeExternalPaths=paths.Select(v=>new List<PointF>(v)).ToList();}
+ void FreeAutoExternal(List<List<PointF>> paths,double w=-1,double h=-1){FreeAutoStop();freeAutoKind=4;externalOriginWidth=w;externalOriginHeight=h;freeExternalPaths=paths.Select(v=>new List<PointF>(v)).ToList();}
  bool FreeAutoMatches(){return operation.SelectedIndex==freeAutoKind||(freeAutoKind==4&&operation.SelectedIndex==3);}
  void FreePreviewNow(bool explicitClick){
   freeRegen.Stop();
@@ -1012,7 +1021,7 @@ class Studio:Form {
    else if(freeAutoKind==1&&freeAutoData!=null){ResetPath();using(var b=new Bitmap(freeAutoData))Raster(b);}
    else if(freeAutoKind==2&&freeAutoData!=null)Board(freeAutoData);
    else if(freeAutoKind==3)Contour();
-   else if(freeAutoKind==4&&freeExternalPaths!=null){cut.Checked=false;approved.Checked=false;ResetPath();Generate(freeExternalPaths);}
+   else if(freeAutoKind==4&&freeExternalPaths!=null){cut.Checked=false;approved.Checked=false;ResetPath();Generate(freeExternalPaths,externalOriginWidth,externalOriginHeight);}
   }catch(Exception ex){ResetPath();stat.Text=L("Percorso bloccato: ","Path blocked: ")+ex.Message;}
   finally{freeGenerating=false;freeRegen.Stop();}
  }
@@ -1192,7 +1201,7 @@ class Studio:Form {
  
  SelectBox(shape,L("Rettangolo","Rectangle"),L("Cerchio · larghezza = Ø","Circle · width = Ø"),L("Logo SVG / tracce","SVG logo / paths"));SelectBox(offset,L("Centro linea","Centerline"),L("Interno","Inside"),L("Esterno","Outside"));high=Field(L("Altezza mm","Height mm"),40,1,1000,1);
  var pcb=new FlowLayoutPanel{Width=280,Height=46};pcb.Controls.Add(Btn("Gerber…",Gerber,false));pcb.Controls.Add(Btn(L("Esempio","Example"),()=>{ResetPath();Board(Example);},false));side.Controls.Add(pcb);
- Title(L("03   LAVORAZIONE","03   MACHINING"));step=Field(L("Max per passata","Max per pass"),.1M,.01M,5,2);safe=Field(L("Z libera mm","Clearance mm"),5,0.5M,100,2);depth=Field(L("Profondità mm","Depth mm"),0.1M,0.001M,5,3);feed=Field("XY mm/min",300,1,10000,0);plunge=Field("Z mm/min",60,1,2000,0);
+ Title(L("03   LAVORAZIONE","03   MACHINING"));side.Controls.Add(new Label{Width=272,Height=24,Text=L("Zero pezzo G54 · Z0 in superficie","G54 work zero · Z0 on top"),ForeColor=mint});SelectBox(workOrigin,OriginFrame.Names(en));workOrigin.Width=272;workOrigin.SelectedIndexChanged+=(o,e)=>{InvalidateApproval();ResetPath();};step=Field(L("Max per passata","Max per pass"),.1M,.01M,5,2);safe=Field(L("Z libera mm","Clearance mm"),5,0.5M,100,2);depth=Field(L("Profondità mm","Depth mm"),0.1M,0.001M,5,3);feed=Field("XY mm/min",300,1,10000,0);plunge=Field("Z mm/min",60,1,2000,0);
  approved.Text=L("Dati utensile/macchina verificati","Tool/machine data verified");approved.AutoSize=true;approved.ForeColor=mint;side.Controls.Add(approved);
  approved.CheckedChanged+=(o,e)=>{cut.Enabled=approved.Checked&&SelectedRecord()>=builtInCount;if(!cut.Enabled)cut.Checked=false;ResetPath();};
  cut.Text=L("Abilita taglio reale","Enable real cutting");cut.AutoSize=true;cut.ForeColor=Color.Orange;side.Controls.Add(cut);
@@ -1234,6 +1243,7 @@ class Studio:Form {
  using(var grid=new Pen(navy)){for(int i=0;i<w;i+=28)g.DrawLine(grid,i,0,i,h);for(int j=0;j<h;j+=28)g.DrawLine(grid,0,j,w,j);}
  if((pts.Count<2&&freeCopperRings.Count==0)||w<60||h<60)return;
  double lx=pts.Count>=2?x0:Double.PositiveInfinity,rx=pts.Count>=2?x1:Double.NegativeInfinity,ly=pts.Count>=2?y0:Double.PositiveInfinity,ry=pts.Count>=2?y1:Double.NegativeInfinity;
+ lx=Math.Min(lx,0);rx=Math.Max(rx,0);ly=Math.Min(ly,0);ry=Math.Max(ry,0);
  foreach(var q in freeCopperRings.Concat(freeGapRings).SelectMany(r=>r)){lx=Math.Min(lx,q.X);rx=Math.Max(rx,q.X);ly=Math.Min(ly,q.Y);ry=Math.Max(ry,q.Y);}
  double k=Math.Min((w-48)/Math.Max(.001,rx-lx),(h-60)/Math.Max(.001,ry-ly));
  Func<double,double,PointF> map=(x,y)=>previewCamera.Map(new PointF((float)(w/2+(x-(rx+lx)/2)*k),(float)(h/2-(y-(ry+ly)/2)*k)),canvas.ClientSize);
@@ -1243,6 +1253,7 @@ class Studio:Form {
  using(var labelBack=new SolidBrush(ink))g.FillRectangle(labelBack,0,0,w,48);
  using(var brush=new SolidBrush(white))g.DrawString(L("Rotella: zoom · trascina: sposta · doppio clic: adatta","Wheel: zoom · drag: pan · double-click: fit"),Font,brush,10,8);
  if(pts.Count>=2)using(var brush=new SolidBrush(Color.FromArgb(65,216,128)))g.DrawString(L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
+ var zero=map(0,0);using(var pen=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(pen,zero.X-5,zero.Y-5,10,10);g.DrawLine(pen,zero.X-8,zero.Y,zero.X+8,zero.Y);g.DrawLine(pen,zero.X,zero.Y-8,zero.X,zero.Y+8);}g.DrawString("G54",Font,Brushes.DeepSkyBlue,Math.Max(0,Math.Min(w-46,zero.X+8)),Math.Max(48,Math.Min(h-22,zero.Y-18)));
  if(pts.Count<2){using(var brush=new SolidBrush(Color.OrangeRed))g.DrawString(freeGapRings.Count>0?L("Rosso: passaggio insufficiente · esportazione bloccata","Red: insufficient clearance · export blocked"):L("Percorso bloccato · nessuna zona localizzata","Path blocked · no localized region"),Font,brush,10,28);return;}
  double drawScale=k*previewCamera.Zoom;
  g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -1265,8 +1276,10 @@ class Studio:Form {
  Need(list.Count>1,"G0/G1?");pts=list;x0=pts.Min(p=>p.x);x1=pts.Max(p=>p.x);y0=pts.Min(p=>p.y);y1=pts.Max(p=>p.y);seek.Maximum=pts.Count-1;seek.Value=seek.Maximum;canvas.Invalidate();}
  string Pick(string filter){using(var d=new OpenFileDialog{Filter=filter}){if(d.ShowDialog()!=DialogResult.OK)return null;Need(new FileInfo(d.FileName).Length<16000000,"Max 16 MB");return d.FileName;}}
  void OpenCode(){FreeAutoStop();string f=Pick("G-code|*.nc;*.tap;*.gcode;*.txt");if(f==null)return;ResetPath();Parse(File.ReadAllText(f));ReportPath();}
- void Generate(List<List<PointF>> paths){
- Need(paths.Count>0,L("Nessun percorso","No path"));string z=F((double)safe.Value);
+ void Generate(List<List<PointF>> paths,double nominalWidth=-1,double nominalHeight=-1){
+ Need(paths.Count>0,L("Nessun percorso","No path"));
+ lastOriginWidth=nominalWidth>=0?nominalWidth:Math.Max(0,paths.SelectMany(r=>r).Max(q=>q.X));lastOriginHeight=nominalHeight>=0?nominalHeight:Math.Max(0,paths.SelectMany(r=>r).Max(q=>q.Y));
+ var origin=OriginFrame.Anchor(workOrigin.SelectedIndex,lastOriginWidth,lastOriginHeight);string z=F((double)safe.Value);
  StringBuilder b=new StringBuilder("G21 G90 G17 G94 G54\nM5\nG0 Z"+z+"\n");
  decimal rate=decimal.Round(rpm.Value*teeth.Value*chip.Value,0);
  if(cut.Checked){Need(safe.Value>=5M,L("Z di sicurezza almeno 5 mm per taglio reale.","Real cutting requires clearance Z of at least 5 mm."));Need(rpm.Value>0,L("Imposta gli RPM del mandrino CNC.","Set CNC spindle RPM."));Need(ToolRealXY(ToolType(records[SelectedRecord()])),L("Geometria non supportata per il taglio XY reale.","Geometry not supported for real XY cutting."));Need(approved.Checked&&SelectedRecord()>=builtInCount,L("Salva un profilo personale e verifica i dati reali di utensile e macchina prima del taglio.","Save a personal profile and verify actual tool and machine data before cutting."));Need(feed.Value==rate&&rate>=1&&rate<=10000,L("Completa RPM e mm/dente. XY valido da 1 a 10000 mm/min.","Set RPM and chip load. XY must be 1 to 10000 mm/min."));
@@ -1275,7 +1288,7 @@ class Studio:Form {
  Need(paths.Sum(v=>(long)v.Count+2)*count<119990,"Max 120000");
  for(int pass=1;pass<=count;pass++)foreach(var path in paths){
  for(int i=0;i<path.Count;i++){
- b.AppendLine((i==0?"G0":"G1")+" X"+F(path[i].X)+" Y"+F(path[i].Y)+(i==0?"":" F"+feed.Value));
+ b.AppendLine((i==0?"G0":"G1")+" X"+F(path[i].X-origin.X)+" Y"+F(path[i].Y-origin.Y)+(i==0?"":" F"+feed.Value));
  if(i==0&&cut.Checked)b.AppendLine("G1 Z-"+F((double)(FreeMultiOn()?Math.Min(depth.Value,step.Value*pass):depth.Value))+" F"+plunge.Value);}
  b.AppendLine("G0 Z"+z);Need(b.Length<3000000,L("Troppi segmenti","Too many segments"));}
  b.AppendLine("M5\nG0 X0 Y0\nM30");string code=b.ToString();Need(VerifyCycle(code,cut.Checked,z,rpm.Value),"Invalid spindle cycle");freeRegen.Stop();Parse(code);output=code;save.Enabled=true;ReportPath();}
@@ -1314,7 +1327,7 @@ class Studio:Form {
  else if(start>=0){float py=(float)((h-y-.5)*heightMm/h);
  var p=new List<PointF>{new PointF(start*(float)width.Value/w,py),new PointF(x*(float)width.Value/w,py)};
  if(y%2==1)p.Reverse();paths.Add(p);Need(paths.Count<26000,"Max 26000");start=-1;}}}}
- Generate(paths);}
+ Generate(paths,(double)width.Value,heightMm);}
  const string Example=@"%FSLAX46Y46*%
 %MOMM*%
 %LPD*%
@@ -1338,14 +1351,17 @@ M02*";
   FreeAutoStart(2,src);ResetPath();
   Need(depth.Value-FreeZTol()>=FreeCopper(),L("Profondità insufficiente rispetto allo spessore rame e alla tolleranza Z.","Depth insufficient for copper thickness and Z tolerance."));
   var b=FreeCamKernel.Setup(FreeCamKernel.ReadGerber(src),FreeMargin());b.Mirror=freeMirror!=null&&freeMirror.Checked;
-  freeCopperRings=FreeCamKernel.Rings(FreeCamKernel.Copper(b));
+  double frameWidth=b.Bounds.Width+2*b.Margin,frameHeight=b.Bounds.Height+2*b.Margin;
+  var frameOrigin=OriginFrame.Anchor(workOrigin.SelectedIndex,frameWidth,frameHeight);
+  Func<List<List<W.Point>>,List<List<W.Point>>> shifted=rings=>rings.Select(r=>r.Select(q=>new W.Point(q.X-frameOrigin.X,q.Y-frameOrigin.Y)).ToList()).ToList();
+  freeCopperRings=shifted(FreeCamKernel.Rings(FreeCamKernel.Copper(b)));
   List<List<PointF>> paths;
   try{paths=FreeCamKernel.Isolate(b,FreeEffective(),1,0).Select(r=>r.Select(q=>new PointF((float)q.X,(float)q.Y)).ToList()).ToList();}
   catch(FormatException ex){
-   try{freeGapRings=FreeCamKernel.GapRegions(b,FreeEffective(),1,0);}catch(FormatException){}
+   try{freeGapRings=shifted(FreeCamKernel.GapRegions(b,FreeEffective(),1,0));}catch(FormatException){}
    stat.Text=freeGapRings.Count>0?L("Passaggio insufficiente · riduci diametro/profondità o modifica piste e reimporta.","Insufficient clearance · reduce diameter/depth or edit traces and reimport."):L("Percorso bloccato: ","Path blocked: ")+ex.Message;canvas.Invalidate();return;
   }
-  Generate(paths);
+  Generate(paths,frameWidth,frameHeight);
  }
  static double Ncoord(string s){return double.Parse(s,ci);}
  void Calc(){
@@ -1481,7 +1497,9 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  bool blockedLogo=false;try{LogoPaths(logoPaths,40,1,1);}catch{blockedLogo=true;}Need(blockedLogo,"SVG offsets reject open and mixed paths");
  var closedLogo=logoPaths.Skip(1).ToList();var inLogo=LogoPaths(closedLogo,10,1,1);var outLogo=LogoPaths(closedLogo,10,2,1);Need(inLogo[0].Min(q=>q.X)>.4&&outLogo[0].Min(q=>q.X)<-.4,"SVG closed inside/outside offset");app.shape.SelectedIndex=1;app.offset.SelectedIndex=0;app.Contour();
  app.width.Value=70;Need(app.output==""&&!app.save.Enabled,"edit immediately invalidates previous file");app.FreePreviewNow(true);Need(app.output!=""&&app.save.Enabled,"manual contour preview");
- app.FreeAutoExternal(new List<List<PointF>>{new List<PointF>{new PointF(1,2),new PointF(6,7)}});app.FreePreviewNow(true);Need(app.x1==6&&app.y1==7&&app.output.Contains("G1 X6 Y7"),"cached vector preview");
+ app.shape.SelectedIndex=0;app.offset.SelectedIndex=2;app.width.Value=20;app.high.Value=10;app.diam.Value=1;app.freeVbit.Checked=false;
+ for(int oi=0;oi<6;oi++){app.workOrigin.SelectedIndex=oi;app.Contour();var anchor=OriginFrame.Anchor(oi,20,10);Need(Math.Abs(app.x0-(-.5-anchor.X))<.002&&Math.Abs(app.y0-(-.5-anchor.Y))<.002&&Math.Abs(app.x1-(20.5-anchor.X))<.002&&Math.Abs(app.y1-(10.5-anchor.Y))<.002&&app.output.Replace("\r\n","\n").EndsWith("M5\nG0 X0 Y0\nM30\n"),"Six G54 origins with uncompensated nominal rectangle");}
+ app.workOrigin.SelectedIndex=0;app.FreeAutoExternal(new List<List<PointF>>{new List<PointF>{new PointF(1,2),new PointF(6,7)}});app.FreePreviewNow(true);Need(app.x1==6&&app.y1==7&&app.output.Contains("G1 X6 Y7"),"cached vector preview");
  app.depth.Value=.2M;app.FreePreviewNow(false);Need(app.x1==6&&app.output!=""&&!app.output.Contains("Z-"),"cached external geometry remains dry on parameter change");
  app.FreeAutoStop();app.width.Value=80;
  app.operation.SelectedIndex=0;app.SelectRecord(app.builtInCount);app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.approved.Checked=true;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
