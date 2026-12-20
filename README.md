@@ -1,4 +1,4 @@
-# MyMiniCNC Studio · Windows 0.5.9 beta
+# MyMiniCNC Studio · Windows 0.5.10 beta
 
 **Public Windows beta / Beta pubblica Windows.**
 
@@ -13,17 +13,17 @@ Zoom with mouse wheel, pan by dragging, double-click or Fit to reset. Green mark
 
 **[Read the complete English tutorial](docs/tutorial-en.md) · [Leggi la guida completa in italiano](docs/tutorial-it.md)**
 
-[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.9/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.9/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
+[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.10/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.10/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
 
 ![MyMiniCNC logo](media/logo.png)
 
-[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.9/MyMiniCNC-Studio.zip)
+[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.10/MyMiniCNC-Studio.zip)
 
 [![MyMiniCNC Studio — animated demo](media/demo.gif)](https://myminicnc.it/index-en.php#studio)
 
 [Watch in English](https://myminicnc.it/studio-en.mp4) · [Guarda in italiano](https://myminicnc.it/studio-it.mp4) · [Video files on GitHub](media/)
 
-[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.9/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
+[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.10/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
 Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser or account required. Choose the optional installer or portable ZIP. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
 
@@ -78,3 +78,6 @@ Import TTF/OTF with a supported regular style for text engraving. Contour millin
 
 ## 0.5.9 · Zero pezzo G54 / G54 workpiece zero
 Scelta di quattro angoli e centro dei bordi alto/basso: Z0 in superficie, riferimento geometria nominale prima della compensazione per testo/forme/logo, rettangolo PCB con margine per Gerber. L'homing e lo zero macchina non cambiano. Il marker azzurro indica G54; il rosso nel PCB segnala passaggio insufficiente, non tutte le collisioni. / Six stock-top work-zero positions; nominal geometry before tool offset for text/shapes/logos, shared PCB frame including margin for Gerber. No homing or machine-zero changes. Cyan marker shows G54; red PCB gap indicates insufficient clearance, not all collisions.
+
+## 0.5.10 · Origine nominale / Nominal origin
+Sette posizioni G54: quattro angoli, due centri bordo, centro geometrico. Il margine non sposta più lo zero del PCB. FREE usa l'ingombro del Gerber rame, non il bordo reale scheda quando Edge.Cuts non viene importato. Rigenerare i programmi PCB precedenti e impostare nuovamente G54. / Seven G54 positions (including geometric centre). PCB clearance margin no longer shifts work zero. FREE uses copper-Gerber bounds when a board outline is not imported. Regenerate previous PCB code and re-establish G54.

@@ -385,10 +385,10 @@ class NightScrollBar:Control {
 // Shared G54 workpiece frame: origin choices use nominal geometry/stock, not toolpath bounds.
 internal static class OriginFrame {
  internal static W.Point Anchor(int index,double width,double height){
-  if(index<0||index>5||double.IsNaN(width)||double.IsNaN(height)||double.IsInfinity(width)||double.IsInfinity(height)||width<0||height<0)throw new FormatException("Invalid G54 workpiece frame");
-  return new W.Point(width*(index%3)/2,height*(index/3));
+  if(index<0||index>6||double.IsNaN(width)||double.IsNaN(height)||double.IsInfinity(width)||double.IsInfinity(height)||width<0||height<0)throw new FormatException("Invalid G54 workpiece frame");
+  return index==6?new W.Point(width/2,height/2):new W.Point(width*(index%3)/2,height*(index/3));
  }
- internal static string[] Names(bool en){return en?new[]{"Lower left","Lower centre","Lower right","Upper left","Upper centre","Upper right"}:new[]{"In basso a sinistra","In basso al centro","In basso a destra","In alto a sinistra","In alto al centro","In alto a destra"};}
+ internal static string[] Names(bool en){return en?new[]{"Lower left","Lower centre","Lower right","Upper left","Upper centre","Upper right","Centre of part"}:new[]{"In basso a sinistra","In basso al centro","In basso a destra","In alto a sinistra","In alto al centro","In alto a destra","Centro del pezzo"};}
 }
 class Studio:Form {
  static CultureInfo ci=CultureInfo.InvariantCulture;
@@ -1031,7 +1031,7 @@ class Studio:Form {
   Title(L("04   GEOMETRIA FRESA / PCB","04   CUTTER GEOMETRY / PCB"));
   freeVbit=new CheckBox{Text=L("Fresa conica V-bit","Conical V-bit"),AutoSize=true,ForeColor=mint};side.Controls.Add(freeVbit);
   freeTip=Field(L("Ø punta mm","Tip Ø mm"),.1M,0,10,3);freeAngle=Field(L("Angolo incluso °","Included angle °"),30,1,179,1);freeBody=Field(L("Ø corpo tagliente mm","Cutting body Ø mm"),3.175M,.05M,25,3);
-  freeCopper=Field(L("Spessore rame mm","Copper thickness mm"),.035M,.005M,.5M,3);freeZTol=Field(L("Tolleranza planarità Z","Z flatness tolerance"),.01M,0,.5M,3);freeMargin=Field(L("Margine origine PCB","PCB origin margin"),5,.5M,100,2);
+  freeCopper=Field(L("Spessore rame mm","Copper thickness mm"),.035M,.005M,.5M,3);freeZTol=Field(L("Tolleranza planarità Z","Z flatness tolerance"),.01M,0,.5M,3);freeMargin=Field(L("Margine percorso PCB","PCB path margin"),5,.5M,100,2);
   freeMirror=new CheckBox{Text=L("Specchia X (verifica lato rame)","Mirror X (verify copper side)"),AutoSize=true,ForeColor=white};side.Controls.Add(freeMirror);freeDiameter=Title("");freeDiameter.Height=46;freeMulti=new CheckBox{Text=L("Profondità multiple","Multiple depths"),AutoSize=true,Checked=true};side.Controls.Add(freeMulti);
   Action display=()=>{bool show=freeVbit.Checked;freeTip.Parent.Visible=freeAngle.Parent.Visible=freeBody.Parent.Visible=show;freeMirror.Visible=freeCopper.Parent.Visible=freeZTol.Parent.Visible=freeMargin.Parent.Visible=operation.SelectedIndex==2;try{freeDiameter.Text=L("Ø effettivo massimo: ","Maximum effective Ø: ")+F(FreeEffective())+" mm";freeDiameter.ForeColor=mint;}catch(Exception ex){freeDiameter.Text=ex.Message;freeDiameter.ForeColor=Color.Orange;}};
   Action changed=()=>{InvalidateApproval();ResetPath();display();};freeVbit.CheckedChanged+=(o,e)=>changed();freeMulti.CheckedChanged+=(o,e)=>changed();freeMirror.CheckedChanged+=(o,e)=>changed();
@@ -1176,7 +1176,7 @@ class Studio:Form {
   app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.9   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.10   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),ChooseWorkspace,true);top.Controls.Add(workspaceButton);
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -1301,7 +1301,7 @@ class Studio:Form {
   return lines[lines.Length-4]=="G0 Z"+safeZ&&lines[lines.Length-3]=="M5"&&lines[lines.Length-2]=="G0 X0 Y0"&&lines[lines.Length-1]=="M30"&&lines.Skip(i).Take(lines.Length-i-3).All(line=>!line.StartsWith("M")&&!line.StartsWith("G4")&&(real||!line.Contains(" Z")||line=="G0 Z"+safeZ));
  }
  void Export(){if(freeRegen.Enabled||output=="")return;Need(VerifyCycle(output,cut.Checked,F((double)safe.Value),rpm.Value),"Invalid spindle cycle");
- if(MessageBox.Show(summary+"\nØ "+F(FreeDrawWidth())+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+(cut.Checked?L("Taglio reale: M3 al regime impostato, attesa 10 s, risalita Z, M5 e rientro X0 Y0 G54. Conferma mandrino CNC configurato (non laser), RPM raggiunti, zero pezzo e spazio libero lungo il rientro. Esportare?","Real cut: M3 at set RPM, 10 s dwell, Z retract, M5 and G54 X0 Y0 return. Confirm spindle configured (not laser), speed attained, work zero and clear return path. Export?"):L("Prova a vuoto: mandrino spento, nessun affondo. Rientro X0 Y0 G54 a Z libera. Verifica staffaggi, quote e limiti. Esportare?","Dry run: spindle off, no plunge. Return G54 X0 Y0 at clearance. Check clamps, clearance and limits. Export?")),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+ if(MessageBox.Show((operation.SelectedIndex==2?L("G54 PCB: ingombro rame nominale, margine escluso. Riazzera e rigenera eventuali file precedenti.\n","PCB G54: nominal copper bounds, margin excluded. Re-zero and regenerate older files.\n"):"")+summary+"\nØ "+F(FreeDrawWidth())+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+(cut.Checked?L("Taglio reale: M3 al regime impostato, attesa 10 s, risalita Z, M5 e rientro X0 Y0 G54. Conferma mandrino CNC configurato (non laser), RPM raggiunti, zero pezzo e spazio libero lungo il rientro. Esportare?","Real cut: M3 at set RPM, 10 s dwell, Z retract, M5 and G54 X0 Y0 return. Confirm spindle configured (not laser), speed attained, work zero and clear return path. Export?"):L("Prova a vuoto: mandrino spento, nessun affondo. Rientro X0 Y0 G54 a Z libera. Verifica staffaggi, quote e limiti. Esportare?","Dry run: spindle off, no plunge. Return G54 X0 Y0 at clearance. Check clamps, clearance and limits. Export?")),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
  if(operation.SelectedIndex!=2){using(var d=new SaveFileDialog{Filter="G-code|*.nc",FileName=cut.Checked?"studio-cut.nc":"studio-dry.nc",OverwritePrompt=true})if(d.ShowDialog(this)==DialogResult.OK){File.WriteAllText(d.FileName,output,Encoding.ASCII);MessageBox.Show(L("Programma generato: ","Program generated: ")+d.FileName,Text);}return;}
  using(var d=new FolderBrowserDialog{Description=L("Scegli cartella per il programma CNC","Choose CNC program folder")})if(d.ShowDialog(this)==DialogResult.OK){
  var name=Path.Combine(d.SelectedPath,cut.Checked?"studio-cut.nc":"studio-dry.nc");
@@ -1352,12 +1352,12 @@ M02*";
   FreeAutoStart(2,src);ResetPath();
   Need(depth.Value-FreeZTol()>=FreeCopper(),L("Profondità insufficiente rispetto allo spessore rame e alla tolleranza Z.","Depth insufficient for copper thickness and Z tolerance."));
   var b=FreeCamKernel.Setup(FreeCamKernel.ReadGerber(src),FreeMargin());b.Mirror=freeMirror!=null&&freeMirror.Checked;
-  double frameWidth=b.Bounds.Width+2*b.Margin,frameHeight=b.Bounds.Height+2*b.Margin;
-  var frameOrigin=OriginFrame.Anchor(workOrigin.SelectedIndex,frameWidth,frameHeight);
+  double frameWidth=b.Bounds.Width,frameHeight=b.Bounds.Height;
+  var frameOrigin=OriginFrame.Anchor(workOrigin.SelectedIndex,frameWidth,frameHeight)+new W.Vector(b.Margin,b.Margin);
   Func<List<List<W.Point>>,List<List<W.Point>>> shifted=rings=>rings.Select(r=>r.Select(q=>new W.Point(q.X-frameOrigin.X,q.Y-frameOrigin.Y)).ToList()).ToList();
   freeCopperRings=shifted(FreeCamKernel.Rings(FreeCamKernel.Copper(b)));
   List<List<PointF>> paths;
-  try{paths=FreeCamKernel.Isolate(b,FreeEffective(),1,0).Select(r=>r.Select(q=>new PointF((float)q.X,(float)q.Y)).ToList()).ToList();}
+  try{paths=FreeCamKernel.Isolate(b,FreeEffective(),1,0).Select(r=>r.Select(q=>new PointF((float)(q.X-b.Margin),(float)(q.Y-b.Margin))).ToList()).ToList();}
   catch(FormatException ex){
    try{freeGapRings=shifted(FreeCamKernel.GapRegions(b,FreeEffective(),1,0));}catch(FormatException){}
    stat.Text=freeGapRings.Count>0?L("Passaggio insufficiente · riduci diametro/profondità o modifica piste e reimporta.","Insufficient clearance · reduce diameter/depth or edit traces and reimport."):L("Percorso bloccato: ","Path blocked: ")+ex.Message;canvas.Invalidate();return;
@@ -1410,7 +1410,7 @@ Importa un solo strato di rame Gerber a polarità positiva, con coordinate firma
 Apri un .nc con G21 G90 espliciti e movimenti lineari G0/G1. Il cursore mostra i passi da un’origine iniziale presunta X0 Y0 Z0. Le dimensioni includono i rapidi. Nessuna simulazione di urti, asportazione o mandrino. Controllo ingombro confronta i movimenti XYZ con limiti G54 forniti dall’utente; Scheda lavoro salva un riepilogo TXT.
 
 04   ESPORTAZIONE
-Prima prova a vuoto a quota libera. G54, Z0 sulla superficie. Testo e immagini partono dal bordo inferiore sinistro del riquadro. PCB normalizza l’origine al bordo del rame più il margine. Profondità singola o multipla. Prova a vuoto con mandrino spento; taglio reale M3 con RPM configurati e G4 P10. Risalita a Z libera (almeno 5 mm per taglio reale), M5 e rientro X0 Y0 G54. Verifica quote, limiti, staffaggi, utensile e avanzamenti con simulazione indipendente e prova a vuoto sorvegliata. Nessun comando inviato alla macchina.";
+Prima prova a vuoto a quota libera. G54, Z0 sulla superficie. Testo e immagini partono dal bordo inferiore sinistro del riquadro. Nel PCB FREE lo zero si riferisce all’ingombro nominale del Gerber rame (non è importato il contorno scheda); il margine non sposta G54. Riazzerare e rigenerare i vecchi programmi PCB. Profondità singola o multipla. Prova a vuoto con mandrino spento; taglio reale M3 con RPM configurati e G4 P10. Risalita a Z libera (almeno 5 mm per taglio reale), M5 e rientro X0 Y0 G54. Verifica quote, limiti, staffaggi, utensile e avanzamenti con simulazione indipendente e prova a vuoto sorvegliata. Nessun comando inviato alla macchina.";
  const string English=@"MYMINICNC STUDIO   /   BETA 0.5   /   MIT
 
 The free app runs offline. Links below open online resources. To build the CNC, open CNC plans and download the digital project from your Cults3D purchases after checkout. Hardware sold separately.
@@ -1432,7 +1432,7 @@ Single positive-polarity copper Gerber layer, signed and modal coordinates. Work
 Open .nc files with explicit G21 G90 and G0/G1 moves. Slider starts at assumed X0 Y0 Z0. Bounds include rapids. No collision, material removal or spindle simulation. Check envelope compares XYZ moves with user-supplied G54 bounds; Job sheet saves a TXT report.
 
 04   EXPORT
-Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame origin for images and text. PCB normalizes origin to the copper boundary plus margin. Single or multiple depths. Dry run with spindle off; real cut M3 with configured RPM and G4 P10. Retract to clearance (at least 5 mm for real cutting), M5 and return G54 X0 Y0. Check offsets, clamps, limits, cutter and feeds in independent simulation and supervised dry run. No machine commands sent.";
+Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame origin for images and text. FREE PCB uses nominal copper Gerber bounds (the board outline is not imported); margin does not shift G54. Reset work zero and regenerate older PCB programs. Single or multiple depths. Dry run with spindle off; real cut M3 with configured RPM and G4 P10. Retract to clearance (at least 5 mm for real cutting), M5 and return G54 X0 Y0. Check offsets, clamps, limits, cutter and feeds in independent simulation and supervised dry run. No machine commands sent.";
  [STAThread] static int Main(string[] args){
  Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
  bool test=testing=args.Contains("--test");
@@ -1484,6 +1484,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  ball[11]=(ToolId(typed)+1).ToString(ci);app.records.Add(typed);app.records.Add(ball);Directory.CreateDirectory(Path.GetDirectoryName(app.library));string previousFile=Path.Combine(Path.GetDirectoryName(app.library),"tools-v2.tsv");File.WriteAllText(previousFile,string.Join("\t",typed));app.StoreRecords();var data=File.ReadAllLines(app.library);Need(data.Length==3&&data[1].Split('\t').SequenceEqual(typed)&&data[2].Split('\t').SequenceEqual(ball),"v3 persisted with legacy and v2");Need(File.ReadAllText(previousFile)==string.Join("\t",typed),"migration preserves legacy file");app.SelectRecord(app.records.Count-1);Need(!app.approved.Enabled&&!app.cut.Enabled,"unsupported ball geometry does not enable cutting");app.records.RemoveAt(app.records.Count-1);File.Delete(previousFile);File.Delete(app.library);Directory.Delete(Path.GetDirectoryName(app.library));app.SelectRecord(app.records.Count-1);Need(app.freeVbit.Checked&&app.freeTip.Value==.12M&&app.freeAngle.Value==15M&&app.freeBody.Value==3.175M,"V-bit geometry restored");app.records.RemoveAt(app.records.Count-1);app.SelectRecord(1);
  app.words.Text="O";app.strategy.SelectedIndex=0;app.loops.SelectedIndex=0;app.width.Value=80;app.lockAspect.Checked=false;app.engravingHeight.Value=20;app.TextPath();Need(Math.Abs(app.x1-80)<.05&&Math.Abs(app.y1-20)<.05,"independent engraving dimensions");app.lockAspect.Checked=true;app.Manage();
  app.SelectRecord(0);app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");
+ app.operation.SelectedIndex=2;app.cut.Checked=false;app.workOrigin.SelectedIndex=0;app.Board(Example);var boardZero=app.output;var oldMargin=app.freeMargin.Value;app.freeMargin.Value=oldMargin+2;app.Board(Example);Need(app.output==boardZero,"FREE PCB nominal zero independent of path margin");app.freeMargin.Value=oldMargin;app.workOrigin.SelectedIndex=6;app.Board(Example);Need(app.output!=boardZero&&app.lastOriginWidth>0&&app.lastOriginHeight>0,"FREE PCB geometric centre");app.workOrigin.SelectedIndex=0;
  app.operation.SelectedIndex=2;app.freeVbit.Checked=false;app.diam.Value=.3M;app.depth.Value=.1M;
  app.Board("%FSLAX46Y46*%%MOMM*%%LPD*%%ADD10C,1*%D10*%TO.N,A*%X0Y-2000000D03*%TO.N,B*%X1200000D03*M02*");
  Need(app.freeGapRings.Count>0&&app.pts.Count==0&&app.output==""&&!app.save.Enabled,"blocked free gap retained for preview");
@@ -1500,7 +1501,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  var closedLogo=logoPaths.Skip(1).ToList();var inLogo=LogoPaths(closedLogo,10,1,1);var outLogo=LogoPaths(closedLogo,10,2,1);Need(inLogo[0].Min(q=>q.X)>.4&&outLogo[0].Min(q=>q.X)<-.4,"SVG closed inside/outside offset");app.shape.SelectedIndex=1;app.offset.SelectedIndex=0;app.Contour();
  app.width.Value=70;Need(app.output==""&&!app.save.Enabled,"edit immediately invalidates previous file");app.FreePreviewNow(true);Need(app.output!=""&&app.save.Enabled,"manual contour preview");
  app.shape.SelectedIndex=0;app.offset.SelectedIndex=2;app.width.Value=20;app.high.Value=10;app.diam.Value=1;app.freeVbit.Checked=false;
- for(int oi=0;oi<6;oi++){app.workOrigin.SelectedIndex=oi;app.Contour();var anchor=OriginFrame.Anchor(oi,20,10);Need(Math.Abs(app.x0-(-.5-anchor.X))<.002&&Math.Abs(app.y0-(-.5-anchor.Y))<.002&&Math.Abs(app.x1-(20.5-anchor.X))<.002&&Math.Abs(app.y1-(10.5-anchor.Y))<.002&&app.output.Replace("\r\n","\n").EndsWith("M5\nG0 X0 Y0\nM30\n"),"Six G54 origins with uncompensated nominal rectangle");}
+ for(int oi=0;oi<7;oi++){app.workOrigin.SelectedIndex=oi;app.Contour();var anchor=OriginFrame.Anchor(oi,20,10);Need(Math.Abs(app.x0-(-.5-anchor.X))<.002&&Math.Abs(app.y0-(-.5-anchor.Y))<.002&&Math.Abs(app.x1-(20.5-anchor.X))<.002&&Math.Abs(app.y1-(10.5-anchor.Y))<.002&&app.output.Replace("\r\n","\n").EndsWith("M5\nG0 X0 Y0\nM30\n"),"Seven G54 origins with uncompensated nominal rectangle");}
  app.workOrigin.SelectedIndex=0;app.FreeAutoExternal(new List<List<PointF>>{new List<PointF>{new PointF(1,2),new PointF(6,7)}});app.FreePreviewNow(true);Need(app.x1==6&&app.y1==7&&app.output.Contains("G1 X6 Y7"),"cached vector preview");
  app.depth.Value=.2M;app.FreePreviewNow(false);Need(app.x1==6&&app.output!=""&&!app.output.Contains("Z-"),"cached external geometry remains dry on parameter change");
  app.FreeAutoStop();app.width.Value=80;
