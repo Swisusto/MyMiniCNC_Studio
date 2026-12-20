@@ -51,7 +51,7 @@ Il testo segue i profili dei caratteri. Scegli tutti i bordi, le sole sagome o i
 
 ## 0.5 · Getting started / Primi passi
 
-The first-run wizard guides you through operation, material/cutter and a dry-run example. Reopen anytime from Getting started. Select aluminum, plastic, softwood, hardwood, PCB, or your own material. The built-in combinations are explicitly **DEMO, preview only**, not suggested machining data. Save a personal profile with actual tool/manufacturer and machine data, verify it and enable real cutting only after independent checks. XY = RPM × flutes × chip load. Max per pass defines Z passes; the program never starts the spindle. Check envelope compares the path to measured G54 work limits, not machine limits or collision checks. Job sheet exports a TXT summary.
+The first-run wizard guides you through operation, material/cutter and a dry-run example. Reopen anytime from Getting started. Select aluminum, plastic, softwood, hardwood, PCB, or your own material. The built-in combinations are explicitly **DEMO, preview only**, not suggested machining data. Save a personal profile with actual tool/manufacturer and machine data, verify it and enable real cutting only after independent checks. XY = RPM × flutes × chip load. Max per pass defines Z passes; real-cut programs use the configured spindle RPM; dry runs never start the spindle. Check envelope compares the path to measured G54 work limits, not machine limits or collision checks. Job sheet exports a TXT summary.
 
 Il wizard guida alla scelta di lavorazione, materiale e fresa, con esempio a Z libera. Riaprilo da Primi passi. Seleziona alluminio, plastica, legno tenero, legno duro, PCB o un materiale personale. I preset **DEMO sono solo per anteprima**: salva un profilo personale con i dati reali di utensile e macchina e verificali prima del taglio. Controllo ingombro confronta il percorso con limiti G54 misurati; non rileva urti. Scheda lavoro salva un riepilogo TXT.
 
@@ -75,3 +75,6 @@ Choose PCB or CNC at launch. Shared tool library; text, images and contours in C
 
 ### SVG and private fonts
 Import TTF/OTF with a supported regular style for text engraving. Contour milling → SVG logo / paths supports physical SVG dimensions and scaling: centerline for open/mixed paths and inside/outside only for valid closed contours. Convert unsupported SVG text/effects to vector paths. Each CNC operation can be exported under an explicit filename. No machine collision guarantee.
+
+## 0.5.9 · Zero pezzo G54 / G54 workpiece zero
+Scelta di quattro angoli e centro dei bordi alto/basso: Z0 in superficie, riferimento geometria nominale prima della compensazione per testo/forme/logo, rettangolo PCB con margine per Gerber. L'homing e lo zero macchina non cambiano. Il marker azzurro indica G54; il rosso nel PCB segnala passaggio insufficiente, non tutte le collisioni. / Six stock-top work-zero positions; nominal geometry before tool offset for text/shapes/logos, shared PCB frame including margin for Gerber. No homing or machine-zero changes. Cyan marker shows G54; red PCB gap indicates insufficient clearance, not all collisions.

@@ -1243,17 +1243,18 @@ class Studio:Form {
  using(var grid=new Pen(navy)){for(int i=0;i<w;i+=28)g.DrawLine(grid,i,0,i,h);for(int j=0;j<h;j+=28)g.DrawLine(grid,0,j,w,j);}
  if((pts.Count<2&&freeCopperRings.Count==0)||w<60||h<60)return;
  double lx=pts.Count>=2?x0:Double.PositiveInfinity,rx=pts.Count>=2?x1:Double.NegativeInfinity,ly=pts.Count>=2?y0:Double.PositiveInfinity,ry=pts.Count>=2?y1:Double.NegativeInfinity;
- lx=Math.Min(lx,0);rx=Math.Max(rx,0);ly=Math.Min(ly,0);ry=Math.Max(ry,0);
+ // A blocked isolation has no program: fit the diagnostic geometry, not distant G54.
+ if(pts.Count>=2){lx=Math.Min(lx,0);rx=Math.Max(rx,0);ly=Math.Min(ly,0);ry=Math.Max(ry,0);}
  foreach(var q in freeCopperRings.Concat(freeGapRings).SelectMany(r=>r)){lx=Math.Min(lx,q.X);rx=Math.Max(rx,q.X);ly=Math.Min(ly,q.Y);ry=Math.Max(ry,q.Y);}
- double k=Math.Min((w-48)/Math.Max(.001,rx-lx),(h-60)/Math.Max(.001,ry-ly));
- Func<double,double,PointF> map=(x,y)=>previewCamera.Map(new PointF((float)(w/2+(x-(rx+lx)/2)*k),(float)(h/2-(y-(ry+ly)/2)*k)),canvas.ClientSize);
+ double centerY=pts.Count>=2?(h+48)/2.0:h/2.0;double k=Math.Min((w-48)/Math.Max(.001,rx-lx),Math.Max(1,h-(pts.Count>=2?108:60))/Math.Max(.001,ry-ly));
+ Func<double,double,PointF> map=(x,y)=>previewCamera.Map(new PointF((float)(w/2+(x-(rx+lx)/2)*k),(float)(centerY-(y-(ry+ly)/2)*k)),canvas.ClientSize);
  Func<Pt,PointF> to=p=>map(p.x,p.y);
  using(var copperPath=new GraphicsPath(FillMode.Alternate)){foreach(var ring in freeCopperRings)if(ring.Count>3)copperPath.AddPolygon(ring.Select(q=>map(q.X,q.Y)).ToArray());using(var brush=new SolidBrush(Color.FromArgb(181,131,64)))g.FillPath(brush,copperPath);}
- using(var brush=new SolidBrush(Color.FromArgb(220,244,65,68)))using(var red=new Pen(Color.FromArgb(255,87,87),2))foreach(var ring in freeGapRings)if(ring.Count>3){var a=ring.Select(q=>map(q.X,q.Y)).ToArray();g.FillPolygon(brush,a);g.DrawPolygon(red,a);}
+ using(var brush=new SolidBrush(Color.FromArgb(220,244,65,68)))using(var red=new Pen(Color.FromArgb(255,87,87),2))foreach(var ring in freeGapRings)if(ring.Count>3){var a=ring.Select(q=>map(q.X,q.Y)).ToArray();g.FillPolygon(brush,a);g.DrawPolygon(red,a);float xlo=a.Min(q=>q.X),xhi=a.Max(q=>q.X),ylo=a.Min(q=>q.Y),yhi=a.Max(q=>q.Y);float mw=Math.Max(12,xhi-xlo+4),mh=Math.Max(12,yhi-ylo+4);g.DrawEllipse(red,(xlo+xhi-mw)/2,(ylo+yhi-mh)/2,mw,mh);}
  using(var labelBack=new SolidBrush(ink))g.FillRectangle(labelBack,0,0,w,48);
  using(var brush=new SolidBrush(white))g.DrawString(L("Rotella: zoom · trascina: sposta · doppio clic: adatta","Wheel: zoom · drag: pan · double-click: fit"),Font,brush,10,8);
  if(pts.Count>=2)using(var brush=new SolidBrush(Color.FromArgb(65,216,128)))g.DrawString(L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
- var zero=map(0,0);using(var pen=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(pen,zero.X-5,zero.Y-5,10,10);g.DrawLine(pen,zero.X-8,zero.Y,zero.X+8,zero.Y);g.DrawLine(pen,zero.X,zero.Y-8,zero.X,zero.Y+8);}g.DrawString("G54",Font,Brushes.DeepSkyBlue,Math.Max(0,Math.Min(w-46,zero.X+8)),Math.Max(48,Math.Min(h-22,zero.Y-18)));
+ var zero=map(0,0);if(zero.X>=0&&zero.X<=w&&zero.Y>=48&&zero.Y<=h){using(var pen=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(pen,zero.X-5,zero.Y-5,10,10);g.DrawLine(pen,zero.X-8,zero.Y,zero.X+8,zero.Y);g.DrawLine(pen,zero.X,zero.Y-8,zero.X,zero.Y+8);}g.DrawString("G54",Font,Brushes.DeepSkyBlue,Math.Max(0,Math.Min(w-46,zero.X+8)),Math.Max(48,Math.Min(h-22,zero.Y-18)));}
  if(pts.Count<2){using(var brush=new SolidBrush(Color.OrangeRed))g.DrawString(freeGapRings.Count>0?L("Rosso: passaggio insufficiente · esportazione bloccata","Red: insufficient clearance · export blocked"):L("Percorso bloccato · nessuna zona localizzata","Path blocked · no localized region"),Font,brush,10,28);return;}
  double drawScale=k*previewCamera.Zoom;
  g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -1487,6 +1488,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.Board("%FSLAX46Y46*%%MOMM*%%LPD*%%ADD10C,1*%D10*%TO.N,A*%X0Y-2000000D03*%TO.N,B*%X1200000D03*M02*");
  Need(app.freeGapRings.Count>0&&app.pts.Count==0&&app.output==""&&!app.save.Enabled,"blocked free gap retained for preview");
  app.previewCamera.ZoomAt(4,new PointF(app.canvas.Width/2f,app.canvas.Height/2f),app.canvas.ClientSize);app.Refresh();Application.DoEvents();
+ using(var plot=new Bitmap(app.canvas.Width,app.canvas.Height)){app.canvas.DrawToBitmap(plot,new Rectangle(Point.Empty,plot.Size));bool redVisible=false;for(int yy=48;yy<plot.Height&&!redVisible;yy++)for(int xx=0;xx<plot.Width;xx++){var c=plot.GetPixel(xx,yy);if(c.R>180&&c.G<110&&c.B<120){redVisible=true;break;}}Need(redVisible,"Red clearance region visible after zoom");}
  using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-pcb-gap-"+label+".png"));}
  app.diam.Value=.08M;app.FreePreviewNow(true);Need(app.freeGapRings.Count==0&&app.save.Enabled,"smaller cutter clears red gap");
  app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
