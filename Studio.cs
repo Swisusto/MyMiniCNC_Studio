@@ -377,7 +377,7 @@ static class FreeCamKernel {
   bool denied=false;try{Isolate(b,.3,1,.3);}catch(FormatException){denied=true;}Check(denied,"oversized tool blocked");
   Check(GapRegions(b,.08,1,.3).Count==0&&GapRegions(b,.3,1,.3).Count>0,"localized named gap");sample.Items.ForEach(f=>f.Net=null);Check(GapRegions(b,.3,1,.3).Count>0,"localized unnamed gap");PreviewCamera.Test();
   Check(Depths(.23,.1,true).Count==3,"multi-depth");
-  var gerber=ReadGerber(GerberGeometry.TestGerber);Check(gerber.Items.Count==3&&gerber.Items[0].Shape!=null&&gerber.Items[1].Curve.Count>10&&gerber.Items[2].Shape!=null,"Macro, arc, filled region");var pad=gerber.Items[0].Shape;Check(Math.Abs(pad.Bounds.Width-2)<.005&&Math.Abs(pad.Bounds.Height-1.6)<.005&&!pad.FillContains(new W.Point(.99,.79)),"True rounded pad, not bounding box");
+  var gerber=ReadGerber(GerberGeometry.TestGerber);Check(gerber.Items.Count==3&&gerber.Items[0].Shape!=null&&gerber.Items[1].Curve.Count>10&&gerber.Items[2].Shape!=null,"Macro, arc, filled region");var pad=gerber.Items[0].Shape;Check(Math.Abs(pad.Bounds.Width-2)<.005&&Math.Abs(pad.Bounds.Height-1.6)<.005&&!pad.FillContains(new W.Point(.99,.79),.0005,M.ToleranceType.Absolute),"True rounded pad, not bounding box: "+pad.Bounds.ToString()+" corner="+pad.FillContains(new W.Point(.99,.79),.0005,M.ToleranceType.Absolute));
   var board=Setup(gerber,5);Check(Copper(board).GetArea()>15&&Rings(Copper(board)).Count>=3,"Filled region and arc protected in copper");
   bool unsupported=false;try{ReadGerber(GerberGeometry.TestGerber.Replace("20,1,$1+$1","99,1,$1+$1"));}catch(FormatException){unsupported=true;}Check(unsupported,"Unknown macro primitive rejected");
  }
