@@ -142,7 +142,7 @@ class NightBox:ComboBox {
  protected override void OnDrawItem(DrawItemEventArgs e){
  int i=e.Index<0?SelectedIndex:e.Index;
  bool hot=(e.State&DrawItemState.Selected)!=0&&(e.State&DrawItemState.ComboBoxEdit)==0;
- using(var b=new SolidBrush(hot?Color.FromArgb(38,88,98):BackColor))e.Graphics.FillRectangle(b,e.Bounds);
+ using(var b=new SolidBrush(hot?Color.FromArgb(60,48,35):BackColor))e.Graphics.FillRectangle(b,e.Bounds);
  if(i>=0&&i<Items.Count)TextRenderer.DrawText(e.Graphics,Items[i].ToString(),Font,e.Bounds,ForeColor,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
  }
  protected override void WndProc(ref Message m){
@@ -151,8 +151,8 @@ class NightBox:ComboBox {
  using(var g=m.Msg==792&&m.WParam!=IntPtr.Zero?Graphics.FromHdc(m.WParam):Graphics.FromHwnd(Handle)){
  using(var b=new SolidBrush(BackColor))g.FillRectangle(b,ClientRectangle);
  if(SelectedIndex>=0)TextRenderer.DrawText(g,Text,Font,new Rectangle(5,1,Width-28,Height-2),ForeColor,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
- int x=Width-14,y=Height/2;g.FillPolygon(Brushes.Aquamarine,new[]{new Point(x-4,y-2),new Point(x+4,y-2),new Point(x,y+3)});
- using(var p=new Pen(Focused?Color.Aquamarine:Color.SlateGray))g.DrawRectangle(p,0,0,Width-1,Height-1);
+ int x=Width-14,y=Height/2;using(var arrow=new SolidBrush(Color.FromArgb(245,172,69)))g.FillPolygon(arrow,new[]{new Point(x-4,y-2),new Point(x+4,y-2),new Point(x,y+3)});
+ using(var p=new Pen(Focused?Color.FromArgb(245,172,69):Color.SlateGray))g.DrawRectangle(p,0,0,Width-1,Height-1);
  }}}
 }
 // Keep the native scrolling/keyboard/focus behavior in the viewport. The native
@@ -164,7 +164,7 @@ class NightScrollBar:Control {
  public NightScrollBar(ScrollableControl scroll,string name){
   owner=scroll;AccessibleName=name;AccessibleRole=AccessibleRole.ScrollBar;TabStop=true;Dock=DockStyle.Right;
   Width=Math.Max(16,SystemInformation.VerticalScrollBarWidth);
-  BackColor=Color.FromArgb(21,36,49);ForeColor=Color.FromArgb(89,128,146);
+  BackColor=Color.FromArgb(19,27,42);ForeColor=Color.FromArgb(110,126,150);
   SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
   owner.Scroll+=(o,e)=>Sync();owner.Layout+=(o,e)=>Sync();owner.SizeChanged+=(o,e)=>Sync();
   syncTimer=new Timer{Interval=120};syncTimer.Tick+=(o,e)=>Sync();
@@ -177,7 +177,7 @@ class NightScrollBar:Control {
  void Sync(){int offset=Offset,max=MaximumOffset,h=owner.ClientSize.Height;if(offset!=previousOffset||max!=previousMax||h!=previousHeight){previousOffset=offset;previousMax=max;previousHeight=h;Invalidate();}}
  Rectangle Thumb(){int max=MaximumOffset,track=Math.Max(1,Height-8),visible=Math.Max(1,owner.ClientSize.Height);int h=max==0?track:Math.Min(track,Math.Max(28,(int)Math.Round(track*visible/(double)(visible+max))));int y=4+(max==0?0:(int)Math.Round(Math.Min(1,Offset/(double)max)*(track-h)));return new Rectangle(3,y,Math.Max(1,Width-6),h);}
  public void ScrollTo(int value){if(owner.IsDisposed)return;owner.AutoScrollPosition=new Point(Math.Max(0,-owner.AutoScrollPosition.X),Math.Max(0,Math.Min(MaximumOffset,value)));Sync();Invalidate();}
- protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);e.Graphics.Clear(BackColor);if(MaximumOffset>0){using(var b=new SolidBrush(dragging?Color.FromArgb(100,231,196):hover||Focused?Color.FromArgb(110,153,167):ForeColor))e.Graphics.FillRectangle(b,Thumb());}if(Focused){using(var p=new Pen(Color.FromArgb(100,231,196)))e.Graphics.DrawRectangle(p,0,0,Math.Max(0,Width-1),Math.Max(0,Height-1));}}
+ protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);e.Graphics.Clear(BackColor);if(MaximumOffset>0){using(var b=new SolidBrush(dragging?Color.FromArgb(245,172,69):hover||Focused?Color.FromArgb(147,162,183):ForeColor))e.Graphics.FillRectangle(b,Thumb());}if(Focused){using(var p=new Pen(Color.FromArgb(245,172,69)))e.Graphics.DrawRectangle(p,0,0,Math.Max(0,Width-1),Math.Max(0,Height-1));}}
  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;Invalidate();}
  protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button!=MouseButtons.Left||MaximumOffset==0)return;Focus();var t=Thumb();if(t.Contains(e.Location)){dragging=true;grab=e.Y-t.Y;Capture=true;}else ScrollTo(Offset+(e.Y<t.Top?-1:1)*Math.Max(40,owner.ClientSize.Height-24));Invalidate();}
@@ -192,7 +192,8 @@ class NightScrollBar:Control {
 }
 class Studio:Form {
  static CultureInfo ci=CultureInfo.InvariantCulture;
- static Color ink=Color.FromArgb(14,24,34), navy=Color.FromArgb(26,43,58), mint=Color.FromArgb(100,231,196), white=Color.WhiteSmoke;
+ // Navy and amber theme. Legacy mint field is the visual accent, not a safety state.
+ static Color ink=Color.FromArgb(17,24,39), navy=Color.FromArgb(25,34,54), mint=Color.FromArgb(245,172,69), white=Color.WhiteSmoke;
 
  ComboBox operation=new NightBox(),tools=new NightBox(),materials=new NightBox(),shape=new NightBox(),offset=new NightBox();
  List<int> toolRows=new List<int>();List<string> materialKeys=new List<string>();bool syncing;int builtInCount;
@@ -562,7 +563,7 @@ class Studio:Form {
  var result=new Label{Width=575,Height=82,ForeColor=mint,Text=L("Non verificato. Inserisci sei limiti misurati.","Not checked. Enter six measured limits.")};var actual=new[]{pts.Min(q=>q.x),pts.Max(q=>q.x),pts.Min(q=>q.y),pts.Max(q=>q.y),pts.Min(q=>q.z),pts.Max(q=>q.z)};p.Controls.Add(new Label{Width=575,Height=32,ForeColor=mint,Text="X "+F(actual[0])+" … "+F(actual[1])+"   Y "+F(actual[2])+" … "+F(actual[3])+"   Z "+F(actual[4])+" … "+F(actual[5])+" mm"});foreach(var box in boxes)box.TextChanged+=(o,e)=>{result.Text=L("Non verificato · premi Verifica.","Not checked · press Check.");result.ForeColor=mint;};p.Controls.Add(Btn(L("Esempio da ingombro","Example from envelope"),()=>{for(int j=0;j<6;j++)boxes[j].Text=F(j%2==0?Math.Floor(actual[j]-1):Math.Ceiling(actual[j]+1));result.Text=L("Solo esempio geometrico: sostituisci con limiti misurati.","Geometry example only: replace with measured limits.");result.ForeColor=Color.Orange;},false));p.Controls.Add(Btn(L("Verifica","Check"),()=>{
  double[] lim;try{lim=boxes.Select(b=>N(b.Text.Trim().Replace(',','.'))).ToArray();}catch{result.Text=L("Inserisci sei numeri validi.","Enter six valid numbers.");result.ForeColor=Color.Orange;return;}
  Need(lim[0]<=lim[1]&&lim[2]<=lim[3]&&lim[4]<=lim[5],L("Il minimo deve essere minore o uguale al massimo.","Minimum must not exceed maximum."));
- bool ok=InEnvelope(pts,lim);result.ForeColor=ok?mint:Color.Orange;
+ bool ok=InEnvelope(pts,lim);result.ForeColor=ok?Color.FromArgb(52,199,123):Color.Orange;
  result.Text=ok?L("Percorso entro i limiti inseriti. Non è un controllo collisioni.","Path inside entered limits. This is not a collision check."):L("ATTENZIONE: il percorso esce dai limiti inseriti.","WARNING: path exceeds the entered limits.");
  result.Text+="\n"+summary;},true));p.Controls.Add(result);f.ShowDialog(this);}
  }
@@ -672,13 +673,13 @@ class Studio:Form {
  static double N(string s){double n=double.Parse(s,ci);if(Math.Abs(n)>1000000||double.IsNaN(n))throw new Exception("Range");return n;}
  static void Need(bool b,string msg){if(!b)throw new Exception(msg);}
  static Button Btn(string s,Action action,bool bright){
- var b=new Button{Text=s,AutoSize=true,Height=36,MinimumSize=new Size(0,36),Padding=new Padding(8,3,8,3),BackColor=bright?mint:Color.FromArgb(41,63,80),ForeColor=bright?ink:white,FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
+ var b=new Button{Text=s,AutoSize=true,Height=36,MinimumSize=new Size(0,36),Padding=new Padding(8,3,8,3),BackColor=bright?mint:Color.FromArgb(37,50,74),ForeColor=bright?ink:white,FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
  b.FlatAppearance.BorderSize=0;b.Click+=(o,e)=>{try{action();}catch(Exception ex){MessageBox.Show(ex.Message,"MyMiniCNC Studio");}};return b;}
  Label Title(string s){var a=new Label{Text=s,Width=270,Height=26,ForeColor=mint,TextAlign=ContentAlignment.MiddleLeft};side.Controls.Add(a);return a;}
  NumericUpDown Field(string s,decimal value,decimal lo,decimal hi,int digits){
  var p=new Panel{Width=273,Height=28,Margin=new Padding(3,1,3,1)};
  var n=new NumericUpDown{Minimum=lo,Maximum=hi,DecimalPlaces=digits,Increment=digits==0?1M:0.01M,Value=value,Width=102,Dock=DockStyle.Right,BackColor=ink,ForeColor=white};
- p.Controls.Add(new Label{Text=s,Width=169,Height=26,TextAlign=ContentAlignment.MiddleLeft});n.Controls[0].Paint+=(o,e)=>{var c=(Control)o;e.Graphics.Clear(navy);int x=c.Width/2;foreach(int k in new[]{-1,1}){int y=c.Height/2+k*c.Height/4;e.Graphics.FillPolygon(Brushes.Aquamarine,new[]{new Point(x-3,y-k),new Point(x+3,y-k),new Point(x,y+2*k)});}};p.Controls.Add(n);side.Controls.Add(p);n.ValueChanged+=(o,e)=>ResetPath();return n;}
+ p.Controls.Add(new Label{Text=s,Width=169,Height=26,TextAlign=ContentAlignment.MiddleLeft});n.Controls[0].Paint+=(o,e)=>{var c=(Control)o;e.Graphics.Clear(navy);int x=c.Width/2;foreach(int k in new[]{-1,1}){int y=c.Height/2+k*c.Height/4;using(var arrow=new SolidBrush(Color.FromArgb(245,172,69)))e.Graphics.FillPolygon(arrow,new[]{new Point(x-3,y-k),new Point(x+3,y-k),new Point(x,y+2*k)});}};p.Controls.Add(n);side.Controls.Add(p);n.ValueChanged+=(o,e)=>ResetPath();return n;}
  CheckBox freeVbit,freeMulti,freeMirror;
  NumericUpDown freeTip,freeAngle,freeBody,freeMargin,freeCopper,freeZTol;
  Label freeDiameter;
@@ -847,7 +848,7 @@ class Studio:Form {
   bar.Controls.Add(v);bar.Controls.Add(updateCheck);return bar;
  }
  Panel CreateUpdateBanner(){
-  updateBanner=new Panel{Dock=DockStyle.Top,Height=120,BackColor=Color.FromArgb(24,56,66),Padding=new Padding(15,9,10,9),Visible=false};
+  updateBanner=new Panel{Dock=DockStyle.Top,Height=120,BackColor=Color.FromArgb(43,41,43),Padding=new Padding(15,9,10,9),Visible=false};
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0),Padding=new Padding(0)};
   layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,205));
   var left=new Panel{Dock=DockStyle.Fill,Padding=new Padding(0,0,8,0)};
@@ -912,7 +913,7 @@ class Studio:Form {
  foreach(var n in Params())n.ValueChanged+=(o,e)=>InvalidateApproval();words.TextChanged+=(o,e)=>ResetPath();fonts.SelectedIndexChanged+=(o,e)=>ResetPath();
  var mid=new Panel{Dock=DockStyle.Fill,Padding=new Padding(16)};
  stat.Dock=DockStyle.Bottom;stat.Height=58;stat.TextAlign=ContentAlignment.MiddleLeft;seek.Dock=DockStyle.Bottom;seek.TickStyle=TickStyle.None;seek.ValueChanged+=(o,e)=>canvas.Invalidate();
- var cap=new Label{Dock=DockStyle.Top,Height=38,Text=L("VISTA XY    /    Verde  ·  avanzamento      Arancio  ·  rapido      Bianco  ·  posizione","XY VIEW    /    Green  ·  feed      Orange  ·  rapid      White  ·  position"),ForeColor=mint};
+ var cap=new Label{Dock=DockStyle.Top,Height=38,Text=L("VISTA XY    /    Ambra  ·  avanzamento      Blu-grigio  ·  rapido      Bianco  ·  posizione","XY VIEW    /    Amber  ·  feed      Blue-gray  ·  rapid      White  ·  position"),ForeColor=mint};
  canvas.Dock=DockStyle.Fill;canvas.Paint+=(o,e)=>Draw(e.Graphics);mid.Controls.Add(canvas);mid.Controls.Add(cap);mid.Controls.Add(seek);mid.Controls.Add(stat);
  var viewActions=new FlowLayoutPanel{Dock=DockStyle.Top,Height=49,WrapContents=false,Padding=new Padding(0,3,0,0),BackColor=navy};viewActions.Controls.Add(previewMain);viewActions.Controls.Add(save);mid.Controls.Add(viewActions);
  
@@ -943,7 +944,7 @@ class Studio:Form {
  double k=Math.Min((w-48)/Math.Max(0.001,x1-x0),(h-48)/Math.Max(0.001,y1-y0));
  Func<Pt,PointF> to=p=>new PointF((float)(w/2+(p.x-(x1+x0)/2)*k),(float)(h/2-(p.y-(y1+y0)/2)*k));
  g.SmoothingMode=SmoothingMode.AntiAlias;
- if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,100,231,196),(float)Math.Min(2000,k*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(mint,1.5f))using(var b=new Pen(Color.FromArgb(58,255,162,69),1)){
+ if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,k*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(mint,1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
  b.DashStyle=DashStyle.Dash;for(int i=1;i<=seek.Value;i++)if(!pts[i].rapid||rapids.Checked)g.DrawLine(pts[i].rapid?b:a,to(pts[i-1]),to(pts[i]));}
  Pt last=pts[seek.Value];PointF m=to(last);g.FillEllipse(Brushes.White,m.X-4,m.Y-4,8,8);
  stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino manuale","CUT · G54 · manual spindle"):L("PROVA A VUOTO · G54","DRY RUN · G54"));}
