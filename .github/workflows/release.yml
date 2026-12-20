@@ -1,7 +1,7 @@
 name: Native Windows
 on:
   push:
-    branches: [release-free-057]
+    branches: [release-free-057, preview-navigation-020]
     paths:
       - 'Studio.cs'
       - 'AssemblyInfo.cs'
@@ -13,7 +13,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: studio-057-release
+  group: studio-057-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   package:
