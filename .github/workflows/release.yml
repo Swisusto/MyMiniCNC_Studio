@@ -1,11 +1,11 @@
 name: Native Windows
 on:
   push:
-    branches: [cam-free-0512-development]
+    branches: [cam-free-0513-development]
     paths:
       - 'Studio.cs'
       - 'README.md'
-      - 'RELEASE-0.5.12.md'
+      - 'RELEASE-0.5.13.md'
       - 'AssemblyInfo.cs'
       - 'installer.iss'
       - 'build.cmd'
@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: studio-0512-candidate
+  group: studio-0513-candidate
   cancel-in-progress: false
 jobs:
   package:
@@ -29,7 +29,7 @@ jobs:
           ./build.cmd
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
           if (!(Test-Path MyMiniCNC-Studio.exe)) { throw 'Missing executable' }
-          if ((Get-Item MyMiniCNC-Studio.exe).VersionInfo.FileVersion -ne '0.5.12.0') { throw 'Incorrect version' }
+          if ((Get-Item MyMiniCNC-Studio.exe).VersionInfo.FileVersion -ne '0.5.13.0') { throw 'Incorrect version' }
       - name: Test CAM, wizard, materials and screenshots in both languages
         shell: pwsh
         run: |
@@ -65,8 +65,8 @@ jobs:
       - name: Verify upgrade from the previous public installer
         shell: pwsh
         run: |
-          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.11/MyMiniCNC-Studio-Setup.exe' -OutFile old-setup.exe
-          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.11/SHA256SUMS.txt' -OutFile old-checksums.txt
+          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.12/MyMiniCNC-Studio-Setup.exe' -OutFile old-setup.exe
+          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.12/SHA256SUMS.txt' -OutFile old-checksums.txt
           $line = Get-Content old-checksums.txt | Where-Object { $_ -match 'MyMiniCNC-Studio-Setup\.exe$' } | Select-Object -First 1
           if (!$line -or ($line -split '\s+')[0].ToLower() -ne (Get-FileHash old-setup.exe -Algorithm SHA256).Hash.ToLower()) { throw 'Previous installer checksum mismatch' }
           $dir = Join-Path $env:RUNNER_TEMP 'Studio Upgrade Test'
@@ -86,5 +86,5 @@ jobs:
           Copy-Item wizard-*.png,preview-*.png,preview-pcb-gap-*.png,updates-*.png,tool-library-*.png dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: studio-0.5.12-windows
+          name: studio-0.5.13-windows
           path: dist/*

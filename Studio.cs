@@ -1292,7 +1292,7 @@ class Studio:Form {
   app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.12   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.13   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),ChooseWorkspace,true);top.Controls.Add(workspaceButton);
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -1357,7 +1357,7 @@ class Studio:Form {
  Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing)BeginInvoke((Action)(()=>{try{ChooseWorkspace();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
  // The XYZ camera is strictly view-only. A dry-run file remains at safe Z;
  // the optional dashed projection represents the proposed depth series only.
- Color PreviewCutColor(){return freeCopperRings.Count>0?Color.Gold:Color.FromArgb(65,216,128);}
+ Color PreviewCutColor(){return Color.FromArgb(65,216,128);}
  void DrawFreeXYZ(Graphics g,int w,int h){
   if(w<80||h<80)return;g.SmoothingMode=SmoothingMode.AntiAlias;
   double loZ=pts.Min(p=>p.z),hiZ=pts.Max(p=>p.z);if(freePlannedDepths.Count>0)loZ=Math.Min(loZ,freePlannedDepths.Min(r=>r.Min(p=>p.z)));
@@ -1373,7 +1373,7 @@ class Studio:Form {
   }
   var zero=map(0,0,0);using(var p=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(p,zero.X-5,zero.Y-5,10,10);g.DrawLine(p,zero,map(0,0,hiZ));}g.DrawString("G54",Font,Brushes.DeepSkyBlue,zero.X+6,zero.Y+4);
   using(var bg=new SolidBrush(ink))g.FillRectangle(bg,0,0,w,48);
-  using(var b=new SolidBrush(white)){g.DrawString(freePlannedDepths.Count>0?(freeCopperRings.Count>0?L("Giallo tratteggiato: taglio teorico · grigio: prova a vuoto","Dotted yellow: planned cut · grey: dry run"):L("Verde tratteggiato: taglio teorico · grigio: programma a vuoto","Dotted green: planned cut · grey: actual dry run")):(freeCopperRings.Count>0?L("Giallo: isolamento · ambra: Z · grigio: rapido","Yellow: isolation · amber: Z · grey: rapid"):L("Verde: percorso · ambra: movimento Z · grigio: rapido","Green: path · amber: Z motion · grey: rapid")),Font,b,10,8);
+  using(var b=new SolidBrush(white)){g.DrawString(freePlannedDepths.Count>0?(freeCopperRings.Count>0?L("Verde tratteggiato: taglio teorico · grigio: prova a vuoto","Dotted green: planned cut · grey: dry run"):L("Verde tratteggiato: taglio teorico · grigio: programma a vuoto","Dotted green: planned cut · grey: actual dry run")):(freeCopperRings.Count>0?L("Verde: isolamento · ambra: Z · grigio: rapido","Green: isolation · amber: Z · grey: rapid"):L("Verde: percorso · ambra: movimento Z · grigio: rapido","Green: path · amber: Z motion · grey: rapid")),Font,b,10,8);
   g.DrawString(L("Z minima programma: ","Program Z minimum: ")+F(pts.Skip(1).Min(p=>p.z))+" mm"+(freePlannedDepths.Count>0?L(" | Z obiettivo: "," | Target Z: ")+F(loZ)+" mm":""),Font,b,10,28);}
  }
  void Draw(Graphics g){
@@ -1391,7 +1391,7 @@ class Studio:Form {
  using(var brush=new SolidBrush(Color.FromArgb(220,244,65,68)))using(var red=new Pen(Color.FromArgb(255,87,87),3.5f))foreach(var ring in freeGapRings)if(ring.Count>3){var a=ring.Select(q=>map(q.X,q.Y)).ToArray();g.FillPolygon(brush,a);g.DrawPolygon(red,a);float xlo=a.Min(q=>q.X),xhi=a.Max(q=>q.X),ylo=a.Min(q=>q.Y),yhi=a.Max(q=>q.Y);float mw=Math.Max(12,xhi-xlo+4),mh=Math.Max(12,yhi-ylo+4);g.DrawEllipse(red,(xlo+xhi-mw)/2,(ylo+yhi-mh)/2,mw,mh);}
  using(var labelBack=new SolidBrush(ink))g.FillRectangle(labelBack,0,0,w,48);
  using(var brush=new SolidBrush(white))g.DrawString(L("Rotella: zoom · trascina: sposta · doppio clic: adatta","Wheel: zoom · drag: pan · double-click: fit"),Font,brush,10,8);
- if(pts.Count>=2)using(var brush=new SolidBrush(PreviewCutColor()))g.DrawString(freeCopperRings.Count>0?L("Giallo: isolamento · non verifica collisioni","Yellow: isolation · not collision verification"):L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
+ if(pts.Count>=2)using(var brush=new SolidBrush(PreviewCutColor()))g.DrawString(freeCopperRings.Count>0?L("Verde: isolamento · non verifica collisioni","Green: isolation · not collision verification"):L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
  var zero=map(0,0);if(zero.X>=0&&zero.X<=w&&zero.Y>=48&&zero.Y<=h){using(var pen=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(pen,zero.X-5,zero.Y-5,10,10);g.DrawLine(pen,zero.X-8,zero.Y,zero.X+8,zero.Y);g.DrawLine(pen,zero.X,zero.Y-8,zero.X,zero.Y+8);}g.DrawString("G54",Font,Brushes.DeepSkyBlue,Math.Max(0,Math.Min(w-46,zero.X+8)),Math.Max(48,Math.Min(h-22,zero.Y-18)));}
  if(pts.Count<2){using(var brush=new SolidBrush(Color.OrangeRed))g.DrawString(freeGapRings.Count>0?L("Rosso: passaggio insufficiente · esportazione bloccata","Red: insufficient clearance · export blocked"):L("Percorso bloccato · nessuna zona localizzata","Path blocked · no localized region"),Font,brush,10,28);return;}
  double drawScale=k*previewCamera.Zoom;
@@ -1436,7 +1436,7 @@ class Studio:Form {
  static bool VerifyCycle(string code,bool real,string safeZ,decimal spindleRpm){return CncSpindleCycle.Verify(code,real,safeZ,spindleRpm);}
 
  void Export(){if(freeRegen.Enabled||output=="")return;Need(VerifyCycle(output,cut.Checked,F((double)safe.Value),rpm.Value),"Invalid spindle cycle");
- if(MessageBox.Show((operation.SelectedIndex==2?L("G54 PCB: ingombro rame nominale, margine escluso. Riazzera e rigenera eventuali file precedenti.\n","PCB G54: nominal copper bounds, margin excluded. Re-zero and regenerate older files.\n"):"")+summary+"\nØ "+F(FreeDrawWidth())+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+(cut.Checked?L("Taglio reale: M3 al regime impostato, attesa 10 s, risalita Z, M5 e arresto in posizione. Conferma mandrino CNC configurato (non laser), RPM raggiunti, zero pezzo e spazio libero. Esportare?","Real cut: M3 at set RPM, 10 s dwell, Z retract, M5 and stop in place. Confirm spindle configured (not laser), speed attained, work zero and clearance. Export?"):L("Prova a vuoto: mandrino spento, nessun affondo. Arresto in posizione a Z libera. Verifica staffaggi, quote e limiti. Esportare?","Dry run: spindle off, no plunge. Stop in place at clearance. Check clamps, clearance and limits. Export?")),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+ if(MessageBox.Show(L("Salvare il percorso utensile?","Save toolpath?"),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
  if(operation.SelectedIndex!=2){using(var d=new SaveFileDialog{Filter="G-code|*.nc",FileName=cut.Checked?"studio-cut.nc":"studio-dry.nc",OverwritePrompt=true})if(d.ShowDialog(this)==DialogResult.OK){File.WriteAllText(d.FileName,output,Encoding.ASCII);MessageBox.Show(L("Programma generato: ","Program generated: ")+d.FileName,Text);}return;}
  using(var d=new FolderBrowserDialog{Description=L("Scegli cartella per il programma CNC","Choose CNC program folder")})if(d.ShowDialog(this)==DialogResult.OK){
  var name=Path.Combine(d.SelectedPath,cut.Checked?"studio-cut.nc":"studio-dry.nc");
@@ -1626,7 +1626,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.previewCamera.ZoomAt(4,new PointF(app.canvas.Width/2f,app.canvas.Height/2f),app.canvas.ClientSize);app.Refresh();Application.DoEvents();
  using(var plot=new Bitmap(app.canvas.Width,app.canvas.Height)){app.canvas.DrawToBitmap(plot,new Rectangle(Point.Empty,plot.Size));bool redVisible=false;for(int yy=48;yy<plot.Height&&!redVisible;yy++)for(int xx=0;xx<plot.Width;xx++){var c=plot.GetPixel(xx,yy);if(c.R>180&&c.G<110&&c.B<120){redVisible=true;break;}}Need(redVisible,"Red clearance region visible after zoom");}
  using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-pcb-gap-"+label+".png"));}
- app.diam.Value=.08M;app.FreePreviewNow(true);Need(app.freeGapRings.Count==0&&app.save.Enabled,"smaller cutter clears red gap");Need(app.PreviewCutColor()==Color.Gold,"PCB path color is yellow");
+ app.diam.Value=.08M;app.FreePreviewNow(true);Need(app.freeGapRings.Count==0&&app.save.Enabled,"smaller cutter clears red gap");Need(app.PreviewCutColor().ToArgb()==Color.FromArgb(65,216,128).ToArgb(),"PCB path color is green");
  app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
  app.shape.SelectedIndex=1;app.Contour();Need(app.pts.Count>100,"circle");
  string logo="<svg xmlns='http://www.w3.org/2000/svg' width='40mm' height='20mm' viewBox='0 0 40 20'><path d='M1 2 L20 2 L20 12'/><circle cx='30' cy='10' r='5'/></svg>";
