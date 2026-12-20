@@ -142,7 +142,7 @@ static class GerberGeometry {
   }
  }
  static M.Geometry Polygon(IList<W.Point> points,bool closed=true){Check(points.Count>=3&&points.Count<=50000,"polygon vertices");var g=new M.StreamGeometry{FillRule=M.FillRule.EvenOdd};using(var c=g.Open()){c.BeginFigure(points[0],true,closed);c.PolyLineTo(points.Skip(1).ToList(),true,false);}return g;}
- static M.Geometry Transform(M.Geometry shape,M.Matrix matrix){var g=shape.Clone();var old=g.Transform.Value;old.Append(matrix);g.Transform=new M.MatrixTransform(old);return g;}
+ static M.Geometry Transform(M.Geometry shape,M.Matrix matrix){var g=shape.Clone();var old=g.Transform==null?M.Matrix.Identity:g.Transform.Value;old.Append(matrix);g.Transform=new M.MatrixTransform(old);return g;}
  internal static M.Geometry Place(M.Geometry shape,W.Point at,bool mirror){return Transform(shape,new M.Matrix(mirror?-1:1,0,0,1,at.X,at.Y));}
  internal static W.Rect Bounds(M.Geometry shape,W.Point at){var r=shape.Bounds;r.Offset(at.X,at.Y);return r;}
  static M.Geometry Rotate(M.Geometry shape,double angle){Check(Math.Abs(angle)<=360000,"macro rotation");var m=M.Matrix.Identity;m.Rotate(angle);return Transform(shape,m);}
