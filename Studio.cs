@@ -1061,7 +1061,7 @@ class Studio:Form {
  approved.Text=L("Dati utensile/macchina verificati","Tool/machine data verified");approved.AutoSize=true;approved.ForeColor=mint;side.Controls.Add(approved);
  approved.CheckedChanged+=(o,e)=>{cut.Enabled=approved.Checked&&SelectedRecord()>=builtInCount;if(!cut.Enabled)cut.Checked=false;ResetPath();};
  cut.Text=L("Abilita taglio reale","Enable real cutting");cut.AutoSize=true;cut.ForeColor=Color.Orange;side.Controls.Add(cut);
- side.Controls.Add(new Label{Width=270,Height=90,Text=L("Predefinito: prova a vuoto a Z libera. Valori di esempio. Mandrino manuale. Anteprima aggiornata dopo le modifiche.","Default: dry run at clearance. Sample values. Manual spindle. Preview updates after changes.")});
+ side.Controls.Add(new Label{Width=270,Height=90,Text=L("Predefinito: prova a vuoto a Z libera. Valori di esempio. Taglio reale: M3, attesa 10 s, M5 e rientro. Anteprima aggiornata dopo le modifiche.","Default: dry run at clearance. Sample values. Real cut: M3, 10 s dwell, M5 and return. Preview updates after changes.")});
  cut.CheckedChanged+=(o,e)=>ResetPath();
  foreach(var n in Params())n.ValueChanged+=(o,e)=>InvalidateApproval();words.TextChanged+=(o,e)=>ResetPath();fonts.SelectedIndexChanged+=(o,e)=>ResetPath();
  var mid=new Panel{Dock=DockStyle.Fill,Padding=new Padding(16)};
@@ -1113,7 +1113,7 @@ class Studio:Form {
  if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,k*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(Color.FromArgb(65,216,128),1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
  b.DashStyle=DashStyle.Dash;for(int i=1;i<=seek.Value;i++)if(!pts[i].rapid||rapids.Checked)g.DrawLine(pts[i].rapid?b:a,to(pts[i-1]),to(pts[i]));}
  Pt last=pts[seek.Value];PointF m=to(last);g.FillEllipse(Brushes.White,m.X-4,m.Y-4,8,8);
- stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino manuale","CUT · G54 · manual spindle"):L("PROVA A VUOTO · G54","DRY RUN · G54"));}
+ stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino CNC","CUT · G54 · CNC spindle"):L("PROVA A VUOTO · G54","DRY RUN · G54"));}
  void Parse(string text){
  var list=new List<Pt>{new Pt(0,0,0,true)};bool mm=false,abs=false;int mode=-1,line=0;
  var rx=new Regex(@"^([A-Z])([-+]?(?:\d+(?:\.\d*)?|\.\d+))");
@@ -1133,8 +1133,8 @@ class Studio:Form {
  Need(paths.Count>0,L("Nessun percorso","No path"));string z=F((double)safe.Value);
  StringBuilder b=new StringBuilder("G21 G90 G17 G94 G54\nM5\nG0 Z"+z+"\n");
  decimal rate=decimal.Round(rpm.Value*teeth.Value*chip.Value,0);
- if(cut.Checked){Need(ToolRealXY(ToolType(records[SelectedRecord()])),L("Geometria non supportata per il taglio XY reale.","Geometry not supported for real XY cutting."));Need(approved.Checked&&SelectedRecord()>=builtInCount,L("Salva un profilo personale e verifica i dati reali di utensile e macchina prima del taglio.","Save a personal profile and verify actual tool and machine data before cutting."));Need(feed.Value==rate&&rate>=1&&rate<=10000,L("Completa RPM e mm/dente. XY valido da 1 a 10000 mm/min.","Set RPM and chip load. XY must be 1 to 10000 mm/min."));
- Need(operation.SelectedIndex!=2||FreeEffective()>0,L("Controlla la geometria della fresa.","Check cutter geometry."));}
+ if(cut.Checked){Need(safe.Value>=5M,L("Z di sicurezza almeno 5 mm per taglio reale.","Real cutting requires clearance Z of at least 5 mm."));Need(rpm.Value>0,L("Imposta gli RPM del mandrino CNC.","Set CNC spindle RPM."));Need(ToolRealXY(ToolType(records[SelectedRecord()])),L("Geometria non supportata per il taglio XY reale.","Geometry not supported for real XY cutting."));Need(approved.Checked&&SelectedRecord()>=builtInCount,L("Salva un profilo personale e verifica i dati reali di utensile e macchina prima del taglio.","Save a personal profile and verify actual tool and machine data before cutting."));Need(feed.Value==rate&&rate>=1&&rate<=10000,L("Completa RPM e mm/dente. XY valido da 1 a 10000 mm/min.","Set RPM and chip load. XY must be 1 to 10000 mm/min."));
+ Need(operation.SelectedIndex!=2||FreeEffective()>0,L("Controlla la geometria della fresa.","Check cutter geometry."));b.AppendLine("M3 S"+rpm.Value.ToString("0",ci)+"\nG4 P10");}
  int count=cut.Checked&&FreeMultiOn()?(int)decimal.Ceiling(depth.Value/step.Value):1;
  Need(paths.Sum(v=>(long)v.Count+2)*count<119990,"Max 120000");
  for(int pass=1;pass<=count;pass++)foreach(var path in paths){
@@ -1142,9 +1142,16 @@ class Studio:Form {
  b.AppendLine((i==0?"G0":"G1")+" X"+F(path[i].X)+" Y"+F(path[i].Y)+(i==0?"":" F"+feed.Value));
  if(i==0&&cut.Checked)b.AppendLine("G1 Z-"+F((double)(FreeMultiOn()?Math.Min(depth.Value,step.Value*pass):depth.Value))+" F"+plunge.Value);}
  b.AppendLine("G0 Z"+z);Need(b.Length<3000000,L("Troppi segmenti","Too many segments"));}
- b.AppendLine("M5\nM30");string code=b.ToString();freeRegen.Stop();Parse(code);output=code;save.Enabled=true;ReportPath();}
- void Export(){if(freeRegen.Enabled||output=="")return;
- if(MessageBox.Show(summary+"\nØ "+F(FreeDrawWidth())+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+L("G54, Z0 sulla superficie. M5 iniziale e finale, nessun M3. Verifica mandrino, utensile, quote, staffe e limiti. Simula separatamente e prova a vuoto. Esportare?","G54, surface Z0. M5 at start and end, no M3. Check spindle, tool, offsets, clamps and limits. Simulate independently and dry run. Export?"),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+ b.AppendLine("M5\nG0 X0 Y0\nM30");string code=b.ToString();Need(VerifyCycle(code,cut.Checked,z,rpm.Value),"Invalid spindle cycle");freeRegen.Stop();Parse(code);output=code;save.Enabled=true;ReportPath();}
+ static bool VerifyCycle(string code,bool real,string safeZ,decimal spindleRpm){
+  var lines=code.Replace("\r\n","\n").Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries);
+  if(lines.Length<7||lines[0]!="G21 G90 G17 G94 G54"||lines[1]!="M5"||lines[2]!="G0 Z"+safeZ)return false;
+  int i=3;
+  if(real){if(lines.Length<9||lines[i++]!="M3 S"+spindleRpm.ToString("0",ci)||lines[i++]!="G4 P10")return false;}
+  return lines[lines.Length-4]=="G0 Z"+safeZ&&lines[lines.Length-3]=="M5"&&lines[lines.Length-2]=="G0 X0 Y0"&&lines[lines.Length-1]=="M30"&&lines.Skip(i).Take(lines.Length-i-3).All(line=>!line.StartsWith("M")&&!line.StartsWith("G4")&&(real||!line.Contains(" Z")||line=="G0 Z"+safeZ));
+ }
+ void Export(){if(freeRegen.Enabled||output=="")return;Need(VerifyCycle(output,cut.Checked,F((double)safe.Value),rpm.Value),"Invalid spindle cycle");
+ if(MessageBox.Show(summary+"\nØ "+F(FreeDrawWidth())+" mm · "+rpm.Value+" RPM · XY "+feed.Value+" mm/min\n"+(cut.Checked?L("Taglio reale: M3 al regime impostato, attesa 10 s, risalita Z, M5 e rientro X0 Y0 G54. Conferma mandrino CNC configurato (non laser), RPM raggiunti, zero pezzo e spazio libero lungo il rientro. Esportare?","Real cut: M3 at set RPM, 10 s dwell, Z retract, M5 and G54 X0 Y0 return. Confirm spindle configured (not laser), speed attained, work zero and clear return path. Export?"):L("Prova a vuoto: mandrino spento, nessun affondo. Rientro X0 Y0 G54 a Z libera. Verifica staffaggi, quote e limiti. Esportare?","Dry run: spindle off, no plunge. Return G54 X0 Y0 at clearance. Check clamps, clearance and limits. Export?")),cut.Checked?"CUT":"DRY RUN",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
  using(var d=new FolderBrowserDialog{Description=L("Scegli cartella per il programma CNC","Choose CNC program folder")})if(d.ShowDialog(this)==DialogResult.OK){
  var name=Path.Combine(d.SelectedPath,cut.Checked?"studio-cut.nc":"studio-dry.nc");
  if(File.Exists(name)&&MessageBox.Show(L("Sovrascrivere il programma esistente?","Overwrite existing program?"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
@@ -1249,7 +1256,7 @@ Importa un solo strato di rame Gerber a polarità positiva, con coordinate firma
 Apri un .nc con G21 G90 espliciti e movimenti lineari G0/G1. Il cursore mostra i passi da un’origine iniziale presunta X0 Y0 Z0. Le dimensioni includono i rapidi. Nessuna simulazione di urti, asportazione o mandrino. Controllo ingombro confronta i movimenti XYZ con limiti G54 forniti dall’utente; Scheda lavoro salva un riepilogo TXT.
 
 04   ESPORTAZIONE
-Prima prova a vuoto a quota libera. G54, Z0 sulla superficie. Testo e immagini partono dal bordo inferiore sinistro del riquadro. PCB normalizza l’origine al bordo del rame più il margine. Profondità singola o multipla. M5 iniziale e finale, nessun M3. Solo mandrino indipendente manuale per taglio reale. Verifica quote, limiti, staffaggi, utensile e avanzamenti con simulazione indipendente e prova a vuoto sorvegliata. Nessun comando inviato alla macchina.";
+Prima prova a vuoto a quota libera. G54, Z0 sulla superficie. Testo e immagini partono dal bordo inferiore sinistro del riquadro. PCB normalizza l’origine al bordo del rame più il margine. Profondità singola o multipla. Prova a vuoto con mandrino spento; taglio reale M3 con RPM configurati e G4 P10. Risalita a Z libera (almeno 5 mm per taglio reale), M5 e rientro X0 Y0 G54. Verifica quote, limiti, staffaggi, utensile e avanzamenti con simulazione indipendente e prova a vuoto sorvegliata. Nessun comando inviato alla macchina.";
  const string English=@"MYMINICNC STUDIO   /   BETA 0.5   /   MIT
 
 The free app runs offline. Links below open online resources. To build the CNC, open CNC plans and download the digital project from your Cults3D purchases after checkout. Hardware sold separately.
@@ -1271,7 +1278,7 @@ Single positive-polarity copper Gerber layer, signed and modal coordinates. Work
 Open .nc files with explicit G21 G90 and G0/G1 moves. Slider starts at assumed X0 Y0 Z0. Bounds include rapids. No collision, material removal or spindle simulation. Check envelope compares XYZ moves with user-supplied G54 bounds; Job sheet saves a TXT report.
 
 04   EXPORT
-Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame origin for images and text. PCB normalizes origin to the copper boundary plus margin. Single or multiple depths. Initial and final M5, no M3. Independent manual spindle only for cutting. Check offsets, clamps, limits, cutter and feeds in independent simulation and supervised dry run. No machine commands sent.";
+Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame origin for images and text. PCB normalizes origin to the copper boundary plus margin. Single or multiple depths. Dry run with spindle off; real cut M3 with configured RPM and G4 P10. Retract to clearance (at least 5 mm for real cutting), M5 and return G54 X0 Y0. Check offsets, clamps, limits, cutter and feeds in independent simulation and supervised dry run. No machine commands sent.";
  [STAThread] static int Main(string[] args){
  Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
  bool test=testing=args.Contains("--test");
@@ -1334,6 +1341,10 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.depth.Value=.2M;app.FreePreviewNow(false);Need(app.x1==6&&app.output!=""&&!app.output.Contains("Z-"),"cached external geometry remains dry on parameter change");
  app.FreeAutoStop();app.width.Value=80;
  app.operation.SelectedIndex=0;app.SelectRecord(app.builtInCount);app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.approved.Checked=true;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
+ Need(app.output.Replace("\r\n","\n").Contains("G0 Z5\nM3 S10000\nG4 P10\n")&&app.output.Replace("\r\n","\n").EndsWith("G0 Z5\nM5\nG0 X0 Y0\nM30\n"),"real spindle cycle");
+ Need(!VerifyCycle(app.output.Replace("G4 P10","G4 P2"),true,"5",10000M),"short spindle dwell rejected");
+ Need(!VerifyCycle(app.output.Replace("G0 X0 Y0","G0 X1 Y1"),true,"5",10000M),"wrong return rejected");
+ app.cut.Checked=false;app.TextPath();Need(!app.output.Contains("M3 S")&&!app.output.Contains("G4 P")&&!app.output.Contains("Z-")&&app.output.Replace("\r\n","\n").EndsWith("M5\nG0 X0 Y0\nM30\n"),"dry spindle off and return");
  bool reject=false;try{app.Parse("G21 G90\nG2 X1");}catch{reject=true;}Need(reject,"arc");
  app.Parse("G21 G90\nG0 X2 Y3\nG1 X50 Y20");Need(app.x1==50&&app.y1==20,"bounds");
  return 0;}
