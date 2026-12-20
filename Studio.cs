@@ -481,10 +481,10 @@ class Studio:Form {
    var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(12,7,0,0),BackColor=navy,WrapContents=false};
    var split=new SplitContainer{Dock=DockStyle.Fill,FixedPanel=FixedPanel.None,BackColor=navy,SplitterWidth=6,Orientation=Orientation.Vertical};
    f.Controls.Add(split);f.Controls.Add(actions);f.Controls.Add(header);split.SplitterDistance=435;
-   var list=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,BackColor=ink,ForeColor=white,BorderStyle=BorderStyle.None};
+   var list=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,ShowItemToolTips=true,BackColor=ink,ForeColor=white,BorderStyle=BorderStyle.None};
    var toolIcons=ToolIcons();list.SmallImageList=toolIcons;f.Disposed+=(o,e)=>toolIcons.Dispose();
-   list.Columns.Add("ID",75);list.Columns.Add(L("Utensile","Tool"),140);list.Columns.Add(L("Tipo","Type"),98);list.Columns.Add("Ø mm",58);list.Columns.Add(L("Tagl.","Flutes"),48);
-   list.Resize+=(o,e)=>{list.Columns[1].Width=Math.Max(85,list.ClientSize.Width-75-98-58-48-20);};
+   list.Columns.Add("ID",75);list.Columns.Add(L("Utensile","Tool"),140);list.Columns.Add(L("Tipo","Type"),98);list.Columns.Add("Ø mm",58);list.Columns.Add(L("Tagl.","Flutes"),64);
+   list.Resize+=(o,e)=>{list.Columns[1].Width=Math.Max(85,list.ClientSize.Width-75-98-58-64-20);};
    list.OwnerDraw=true;
    list.DrawColumnHeader+=(o,e)=>{using(var b=new SolidBrush(navy))e.Graphics.FillRectangle(b,e.Bounds);using(var pen=new Pen(Color.FromArgb(37,50,74)))e.Graphics.DrawLine(pen,e.Bounds.Right-1,e.Bounds.Top,e.Bounds.Right-1,e.Bounds.Bottom);TextRenderer.DrawText(e.Graphics,e.Header.Text,Font,new Rectangle(e.Bounds.X+5,e.Bounds.Y,Math.Max(1,e.Bounds.Width-10),e.Bounds.Height),white,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);};
    list.DrawItem+=(o,e)=>e.DrawDefault=true;list.DrawSubItem+=(o,e)=>e.DrawDefault=true;
@@ -547,7 +547,7 @@ class Studio:Form {
    Action<int> populate=idx=>{
     filling=true;try{list.BeginUpdate();list.Items.Clear();string q=search.Text.Trim();
      for(int i=0;i<records.Count;i++){var r=records[i];string desc=r[0]+" "+MaterialLabel(MaterialKey(r[1]))+" "+ToolTypeLabel(ToolType(r));if(q.Length>0&&desc.IndexOf(q,StringComparison.CurrentCultureIgnoreCase)<0)continue;
-      var item=new ListViewItem(i<builtInCount?"DEMO":ToolId(r)==0?"—":"T"+ToolId(r).ToString("D3"));item.Tag=i;item.ImageKey=ToolType(r);item.SubItems.Add(r[0]+" · "+MaterialLabel(MaterialKey(r[1])));item.SubItems.Add(ToolTypeLabel(ToolType(r)));item.SubItems.Add(ToolHasGeometry(r)?r[13]:r[2]);item.SubItems.Add(r[3]);list.Items.Add(item);if(i==idx){item.Selected=true;item.Focused=true;}}
+      var item=new ListViewItem(i<builtInCount?"DEMO":ToolId(r)==0?"—":"T"+ToolId(r).ToString("D3"));item.Tag=i;item.ToolTipText=r[0]+" · "+MaterialLabel(MaterialKey(r[1]))+" · "+ToolTypeLabel(ToolType(r))+(r.Length==18?" · "+L("Gambo Ø ","Shank Ø ")+r[16]+" mm":"");item.ImageKey=ToolType(r);item.SubItems.Add(r[0]+" · "+MaterialLabel(MaterialKey(r[1])));item.SubItems.Add(ToolTypeLabel(ToolType(r)));item.SubItems.Add(ToolHasGeometry(r)?r[13]:r[2]);item.SubItems.Add(r[3]);list.Items.Add(item);if(i==idx){item.Selected=true;item.Focused=true;}}
       list.EndUpdate();
     }finally{filling=false;}};
    list.SelectedIndexChanged+=(o,e)=>{if(!filling&&list.SelectedItems.Count==1)edit((int)list.SelectedItems[0].Tag,false);};search.TextChanged+=(o,e)=>populate(selected);
