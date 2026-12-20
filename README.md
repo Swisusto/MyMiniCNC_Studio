@@ -1,4 +1,4 @@
-# MyMiniCNC Studio · Windows 0.5.11 beta
+# MyMiniCNC Studio · Windows 0.5.12 development candidate
 
 **Public Windows beta / Beta pubblica Windows.**
 
@@ -33,9 +33,9 @@ Engrave text and bitmap images in horizontal passes, generate basic PCB isolatio
 
 Estrai lo ZIP e apri MyMiniCNC-Studio.exe. Il solo eseguibile funziona offline. Puoi usare anche l’installer con disinstallazione e collegamento al menu Start. Eseguibile non firmato. In Aiuto e progetto trovi istruzioni e collegamenti al progetto della fresatrice, venduto separatamente.
 
-Beta sperimentale. Prova a vuoto predefinita. G54, mandrino CNC controllato: M3 con RPM configurati e attesa G4 P10 nel taglio reale. Z libera almeno 5 mm, M5 e rientro X0 Y0 G54. Prova a vuoto con mandrino spento, senza affondo. Gerber limitato a linee rette e aperture C/R, scala 1:1 e origine normalizzata. La larghezza V-bit dipende da punta, angolo e profondità. Il motore blocca le geometrie che si uniscono o scompaiono. Controlla comunque isolamento e specchiatura. Nessuna verifica collisioni, connessione macchina o simulazione 3D. Verifica ogni file con un simulatore indipendente e una prova a vuoto sorvegliata.
+Beta sperimentale. Prova a vuoto predefinita. G54, mandrino CNC controllato: M3 con RPM configurati e attesa G4 P10 nel taglio reale. Z libera almeno 5 mm, M5 e arresto in posizione. Prova a vuoto con mandrino spento, senza affondo. Gerber limitato a linee rette e aperture C/R, scala 1:1 e origine normalizzata. La larghezza V-bit dipende da punta, angolo e profondità. Il motore blocca le geometrie che si uniscono o scompaiono. Controlla comunque isolamento e specchiatura. Nessuna verifica collisioni, connessione macchina o simulazione 3D. Verifica ogni file con un simulatore indipendente e una prova a vuoto sorvegliata.
 
-Experimental beta. Dry run by default. G54, CNC spindle control: M3 with configured RPM and G4 P10 in real-cut mode. At least 5 mm clearance, M5 and G54 X0 Y0 return. Dry run keeps spindle off and does not plunge. Limited Gerber (straight tracks and C/R apertures), 1:1 normalized origin. V-bit width depends on tip, included angle and depth. Geometry changes are rejected; independently check isolation and mirroring. No collision checks, machine connection or 3D simulation. Independently simulate and dry run under supervision before cutting.
+Experimental beta. Dry run by default. G54, CNC spindle control: M3 with configured RPM and G4 P10 in real-cut mode. At least 5 mm clearance, M5 and stop in place. Dry run keeps spindle off and does not plunge. Limited Gerber (straight tracks and C/R apertures), 1:1 normalized origin. V-bit width depends on tip, included angle and depth. Geometry changes are rejected; independently check isolation and mirroring. No collision checks, machine connection or 3D simulation. Independently simulate and dry run under supervision before cutting.
 
 ## 0.3 · Tool library / Libreria utensili
 
