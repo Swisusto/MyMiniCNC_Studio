@@ -202,7 +202,7 @@ class Studio:Form {
  
  Label hint;
  List<string[]> records=new List<string[]>();
- string library=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MyMiniCNC","tools-v2.tsv");
+ string library=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MyMiniCNC","tools-v3.tsv");
  static bool testing;
  static string LanguageFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MyMiniCNC","language.txt");
  static bool EnglishFor(string[] args){if(args.Contains("en"))return true;if(args.Contains("it"))return false;try{if(File.Exists(LanguageFile))return File.ReadAllText(LanguageFile).Trim()=="en";}catch{}return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="it";}
@@ -360,7 +360,7 @@ class Studio:Form {
  }
  builtInCount=records.Count;
  if(!testing){
- string source=File.Exists(library)?library:Path.Combine(Path.GetDirectoryName(library),"tools-v1.tsv");
+ string old=Path.Combine(Path.GetDirectoryName(library),"tools-v2.tsv");string source=File.Exists(library)?library:File.Exists(old)?old:Path.Combine(Path.GetDirectoryName(library),"tools-v1.tsv");
  if(File.Exists(source))foreach(string line in File.ReadAllLines(source)){
   var a=line.Split('\t');if(ValidToolRecord(a)&&(!ToolHasGeometry(a)||!records.Any(r=>ToolId(r)==ToolId(a))))records.Add(a);
  }}
@@ -402,7 +402,7 @@ class Studio:Form {
  }
  void InvalidateApproval(){
  approved.Checked=false;cut.Checked=false;cut.Enabled=false;
- approved.Enabled=SelectedRecord()>=builtInCount;
+ approved.Enabled=SelectedRecord()>=builtInCount&&ToolRealXY(ToolType(records[SelectedRecord()]));
  }
  void ApplyTool(){if(syncing||SelectedRecord()<0)return;InvalidateApproval();ResetPath();int index=SelectedRecord();var a=records[index];var controls=Params();
  for(int i=0;i<controls.Length;i++){var n=controls[i];decimal v=decimal.Parse(a[i+2],ci);n.Value=Math.Min(n.Maximum,Math.Max(n.Minimum,v));}UpdateRate();
@@ -410,35 +410,43 @@ class Studio:Form {
   freeVbit.Checked=ToolType(a)=="Vbit";
   if(ToolHasGeometry(a)&&freeVbit.Checked){freeTip.Value=ToolNumber(a,14);freeAngle.Value=ToolNumber(a,15);freeBody.Value=ToolNumber(a,13);}else if(index<builtInCount&&freeVbit.Checked){freeTip.Value=.1M;freeAngle.Value=30;freeBody.Value=3.175M;}
  }
- profileStatus.Text=index<builtInCount?L("DEMO · non usare per il taglio","DEMO · not for actual cutting"):L("Profilo salvato · verifica prima del taglio","Saved profile · verify before cutting");
+ profileStatus.Text=index<builtInCount?L("DEMO · non usare per il taglio","DEMO · not for actual cutting"):!ToolRealXY(ToolType(a))?L("Geometria non supportata per taglio XY reale","Geometry not supported for real XY cutting"):L("Profilo salvato · verifica prima del taglio","Saved profile · verify before cutting");
  }
  void UpdateRate(){if(feed==null)return;decimal rate=decimal.Round(rpm.Value*teeth.Value*chip.Value,0);
  bool ok=rate>=1&&rate<=feed.Maximum;
  feed.Value=ok?rate:300;feed.ReadOnly=true;feed.Increment=0;feed.Controls[0].Enabled=false;
  hint.Text=ok?L("XY calcolato: ","Calculated XY: ")+rate+" mm/min":L("Imposta RPM e mm/dente. XY 300 solo per simulazione.","Set RPM and chip load. XY 300 for preview only.");}
  void StoreRecords(){Directory.CreateDirectory(Path.GetDirectoryName(library));string tmp=library+".tmp";File.WriteAllLines(tmp,records.Skip(builtInCount).Select(a=>string.Join("\t",a)).ToArray());if(File.Exists(library))File.Replace(tmp,library,null);else File.Move(tmp,library);}
- // v2 preserves the original 11 machining fields and adds stable ID/type/geometry.
- static int ToolId(string[] r){int v;return r.Length==16&&Int32.TryParse(r[11],NumberStyles.None,ci,out v)?v:0;}
- static string ToolType(string[] r){return r.Length==16?r[12]:(r[0].StartsWith("V-bit",StringComparison.OrdinalIgnoreCase)?"Vbit":"Flat");}
+ // v3 extends v2 with shank diameter and ball radius; v1/v2 files remain untouched.
+ static int ToolId(string[] r){int v;return (r.Length==16||r.Length==18)&&Int32.TryParse(r[11],NumberStyles.None,ci,out v)?v:0;}
+ static string ToolType(string[] r){return (r.Length==16||r.Length==18)?r[12]:(r[0].StartsWith("V-bit",StringComparison.OrdinalIgnoreCase)?"Vbit":"Flat");}
  static decimal ToolNumber(string[] r,int n){return decimal.Parse(r[n],ci);}
- static bool ToolHasGeometry(string[] r){return r.Length==16&&ToolId(r)>0;}
+ static bool ToolHasGeometry(string[] r){return (r.Length==16||r.Length==18)&&ToolId(r)>0;}
  static bool ValidToolRecord(string[] r){
-  if(r.Length!=11&&r.Length!=16)return false;
+  if(r.Length!=11&&r.Length!=16&&r.Length!=18)return false;
   decimal v;if(String.IsNullOrWhiteSpace(r[0])||String.IsNullOrWhiteSpace(r[1])||!r.Skip(2).Take(9).All(x=>decimal.TryParse(x,NumberStyles.Number,ci,out v)))return false;
   if(r.Length==11)return true;
-  if(ToolId(r)<=0||!new[]{"Flat","Vbit","Drill"}.Contains(r[12])||!r.Skip(13).All(x=>decimal.TryParse(x,NumberStyles.Number,ci,out v)))return false;
+  if(ToolId(r)<=0||!(r.Length==18?ToolKinds:new[]{"Flat","Vbit","Drill"}).Contains(r[12])||!r.Skip(13).All(x=>decimal.TryParse(x,NumberStyles.Number,ci,out v)))return false;
   decimal body=ToolNumber(r,13),tip=ToolNumber(r,14),angle=ToolNumber(r,15);
-  return body>=.05M&&body<=25&&tip>=0&&tip<=Math.Min(10M,body)&&angle>=1&&angle<=179&&ToolNumber(r,2)==body;
+  bool baseOk=body>=.05M&&body<=25&&tip>=0&&tip<=Math.Min(10M,body)&&angle>=1&&angle<=179&&ToolNumber(r,2)==body;
+  if(!baseOk||r.Length==16)return baseOk;
+  decimal shank=ToolNumber(r,16),radius=ToolNumber(r,17);
+  return shank>=.05M&&shank<=25&&(r[12]=="Ball"?radius==body/2:radius==0);
+
  }
- static string[] ToolRecord(string name,string material,decimal[] values,int id,string type,decimal body,decimal tip,decimal angle){
+ static readonly string[] ToolKinds={"Flat","Vbit","Drill","Ball","Tapered","PCB"};
+ static bool ToolRealXY(string kind){return kind=="Flat"||kind=="Vbit";}
+ static bool ToolConical(string kind){return kind=="Vbit"||kind=="Tapered"||kind=="PCB";}
+ static string[] ToolRecord(string name,string material,decimal[] values,int id,string type,decimal body,decimal tip,decimal angle,decimal shank=0,decimal radius=0){
   Need(name.Trim().Length>0&&material.Trim().Length>0&&!name.Any(c=>c=='\t'||c=='\r'||c=='\n')&&!material.Any(c=>c=='\t'||c=='\r'||c=='\n'),"Tool name / material");
   Need(values.Length==9&&id>0&&values[1]>=1&&values[2]>=0&&values[3]>=0&&values[4]>0&&values[5]>0&&values[6]>0&&values[7]>0&&values[8]>0,"Tool machining data");
   values=(decimal[])values.Clone();values[0]=body;
   var r=new[]{name.Trim(),MaterialKey(material)}.Concat(values.Select(n=>n.ToString(ci))).Concat(new[]{id.ToString(ci),type,body.ToString(ci),tip.ToString(ci),angle.ToString(ci)}).ToArray();
+  if(shank>0)r=r.Concat(new[]{shank.ToString(ci),radius.ToString(ci)}).ToArray();
   Need(ValidToolRecord(r),"Tool geometry");return r;
  }
  int NextToolId(){return Math.Max(0,records.Select(ToolId).DefaultIfEmpty(0).Max())+1;}
- string ToolTypeLabel(string t){return t=="Vbit"?L("Conica V-bit","Conical V-bit"):t=="Drill"?L("Punta foratura","Drill bit"):L("Cilindrica","Flat end mill");}
+ string ToolTypeLabel(string t){return t=="Vbit"?L("Conica V-bit","Conical V-bit"):t=="Drill"?L("Punta foratura","Drill bit"):t=="Ball"?L("Sferica","Ball nose"):t=="Tapered"?L("Conica","Tapered"):t=="PCB"?L("Incisore PCB","PCB engraver"):L("Cilindrica","Flat end mill");}
  // Draw original line-art cutter silhouettes; dimensions are labels, not metrology.
  static void DrawToolShape(Graphics g,Rectangle bounds,string type,Color color){
   g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -447,7 +455,8 @@ class Studio:Form {
   using(var pen=new Pen(color,Math.Max(1f,bounds.Width/30f))){
    pen.LineJoin=LineJoin.Round;pen.StartCap=pen.EndCap=LineCap.Round;
    g.DrawRectangle(pen,cx-half,top,2*half,neck-top);
-   if(type=="Vbit"){
+   if(type=="Ball"){g.DrawLine(pen,cx-half,neck,cx-half,bottom-half);g.DrawLine(pen,cx+half,neck,cx+half,bottom-half);g.DrawArc(pen,cx-half,bottom-2*half,2*half,2*half,0,180);}
+   else if(ToolConical(type)){
     g.DrawLines(pen,new[]{new PointF(cx-half,neck),new PointF(cx-half,tip),new PointF(cx,bottom),new PointF(cx+half,tip),new PointF(cx+half,neck)});
    }else if(type=="Drill"){
     g.DrawLines(pen,new[]{new PointF(cx-half,neck),new PointF(cx-half,tip),new PointF(cx,bottom),new PointF(cx+half,tip),new PointF(cx+half,neck)});
@@ -461,7 +470,7 @@ class Studio:Form {
  }
  static ImageList ToolIcons(){
   var icons=new ImageList{ImageSize=new Size(25,27),ColorDepth=ColorDepth.Depth32Bit};var handle=icons.Handle;
-  foreach(string type in new[]{"Flat","Vbit","Drill"}){
+  foreach(string type in ToolKinds){
    using(var bmp=new Bitmap(25,27)){using(var g=Graphics.FromImage(bmp))DrawToolShape(g,new Rectangle(2,1,21,25),type,mint);icons.Images.Add(type,bmp);}
   }return icons;
  }
@@ -487,13 +496,14 @@ class Studio:Form {
    var idLabel=new Label{Width=365,Height=27,ForeColor=mint};
    var name=new TextBox{Width=355,MaxLength=50,BackColor=ink,ForeColor=white};var mat=new TextBox{Width=355,MaxLength=48,BackColor=ink,ForeColor=white};
    var type=new NightBox{Width=355,DropDownStyle=ComboBoxStyle.DropDownList,BackColor=ink,ForeColor=white};
-   type.Items.AddRange(new object[]{ToolTypeLabel("Flat"),ToolTypeLabel("Vbit"),ToolTypeLabel("Drill")});type.SelectedIndex=0;
+   type.Items.AddRange(ToolKinds.Select(t=>(object)ToolTypeLabel(t)).ToArray());type.SelectedIndex=0;
    p.Controls.Add(idLabel);p.Controls.Add(new Label{Width=355,Height=22,Text=L("Nome utensile","Tool name")});p.Controls.Add(name);p.Controls.Add(new Label{Width=355,Height=22,Text=L("Materiale / profilo","Material / profile")});p.Controls.Add(mat);p.Controls.Add(type);
    Func<string,decimal,decimal,decimal,int,NumericUpDown> number=(label,value,min,max,digits)=>{
     var row=new Panel{Width=355,Height=31};var n=new NumericUpDown{Minimum=min,Maximum=max,Value=value,DecimalPlaces=digits,Increment=digits==0?1M:.01M,Width=112,Dock=DockStyle.Right,BackColor=ink,ForeColor=white};row.Controls.Add(new Label{Text=label,Width=230,Height=28,TextAlign=ContentAlignment.MiddleLeft});row.Controls.Add(n);p.Controls.Add(row);return n;};
    var body=number(L("Ø corpo tagliente (mm)","Cutting body Ø (mm)"),1,.05M,25,3);
-   var tip=number(L("Ø punta V-bit (mm)","V-bit tip Ø (mm)"),.1M,0,10,3);
-   var angle=number(L("Angolo incluso V-bit (°)","V-bit included angle (°)"),30,1,179,1);
+   var shank=number(L("Ø gambo (mm)","Shank Ø (mm)"),3.175M,.05M,25,3);
+   var tip=number(L("Ø punta (mm)","Tip Ø (mm)"),.1M,0,10,3);
+   var angle=number(L("Angolo incluso (°)","Included angle (°)"),30,1,179,1);
    var diagram=new CanvasView{Width=355,Height=140,BackColor=ink,Margin=new Padding(3,5,3,7)};p.Controls.Add(diagram);
    p.Controls.Add(new Label{Width=355,Height=30,ForeColor=mint,Font=new Font(Font,FontStyle.Bold),Text=L("PARAMETRI DI LAVORAZIONE","MACHINING PARAMETERS")});
    var fields=new[]{body,number(L("Taglienti","Flutes"),1,1,20,0),number("RPM",0,0,100000,0),number(L("mm / dente","Chip load mm"),0,0,2,4),number(L("Affondo Z (mm/min)","Plunge Z (mm/min)"),60,1,2000,0),number(L("Profondità (mm)","Depth (mm)"),.1M,.001M,5,3),number(L("Max per passata (mm)","Max per pass (mm)"),.1M,.01M,5,3),number(L("Passo (mm)","Pitch (mm)"),.25M,.02M,5,3),number(L("Z libera (mm)","Clearance Z (mm)"),5,.5M,100,2)};
@@ -501,32 +511,35 @@ class Studio:Form {
    var note=new Label{Width=355,Height=70,Text=L("I profili DEMO sono solo per anteprima. I valori salvati devono provenire dalla fresa reale e dal materiale; il salvataggio non autorizza il taglio.","DEMO profiles are for preview only. Saved values must match the actual cutter and material; saving does not authorize cutting.")};p.Controls.Add(note);
    diagram.Paint+=(o,e)=>{
     var g=e.Graphics;g.Clear(ink);
-    string selectedType=new[]{"Flat","Vbit","Drill"}[Math.Max(0,type.SelectedIndex)];
+    string selectedType=ToolKinds[Math.Max(0,type.SelectedIndex)];
     DrawToolShape(g,new Rectangle(12,9,71,115),selectedType,mint);
     using(var brush=new SolidBrush(white))using(var dim=new Pen(Color.FromArgb(132,151,179))){
      g.DrawString(ToolTypeLabel(selectedType),Font,brush,100,10);
      g.DrawLine(dim,36,128,60,128);g.DrawLine(dim,36,123,36,132);g.DrawLine(dim,60,123,60,132);
      g.DrawString("Ø "+body.Value.ToString("0.###")+" mm",Font,brush,100,37);
      g.DrawString(L("Taglienti: ","Flutes: ")+fields[1].Value,Font,brush,100,60);
-     if(selectedType=="Vbit")g.DrawString("Ø "+tip.Value.ToString("0.###")+" mm · "+angle.Value.ToString("0.#")+"°",Font,brush,100,83);
+     g.DrawString(L("Gambo Ø ","Shank Ø ")+shank.Value.ToString("0.###")+" mm",Font,brush,100,79);
+     if(ToolConical(selectedType))g.DrawString("Ø "+tip.Value.ToString("0.###")+" mm · "+angle.Value.ToString("0.#")+"°",Font,brush,100,98);
+     if(selectedType=="Ball")g.DrawString("R "+(body.Value/2).ToString("0.####")+" mm",Font,brush,100,98);
      g.DrawString(L("Schema non in scala","Schematic, not to scale"),Font,brush,100,112);
     }
    };
    int selected=-1;bool filling=false;
    Action preview=()=>{
-    tip.Parent.Visible=angle.Parent.Visible=type.SelectedIndex==1;
+    string kind=ToolKinds[Math.Max(0,type.SelectedIndex)];tip.Parent.Visible=angle.Parent.Visible=ToolConical(kind);
     decimal rate=fields[1].Value*fields[2].Value*fields[3].Value;
     string d="Ø "+body.Value.ToString("0.###")+" mm";
-    try{if(type.SelectedIndex==1)d+=" · Ø "+FreeCamKernel.Width((double)tip.Value,(double)angle.Value,(double)fields[5].Value,(double)body.Value).ToString("0.###")+" mm @ Z";}
+    try{if(ToolConical(kind))d+=" · Ø "+FreeCamKernel.Width((double)tip.Value,(double)angle.Value,(double)fields[5].Value,(double)body.Value).ToString("0.###")+" mm @ Z";}
     catch(Exception){d=L("Geometria V-bit da verificare","Check V-bit geometry");}
-    result.Text=d+"\nXY "+rate.ToString("0.#")+" mm/min";diagram.Invalidate();};
-   foreach(var n in fields.Concat(new[]{tip,angle}))n.ValueChanged+=(o,e)=>preview();type.SelectedIndexChanged+=(o,e)=>preview();
+    result.Text=d+"\nXY "+rate.ToString("0.#")+" mm/min"+(!ToolRealXY(kind)?L(" · geometria solo libreria"," · library geometry only"):"");diagram.Invalidate();};
+   foreach(var n in fields.Concat(new[]{tip,angle,shank}))n.ValueChanged+=(o,e)=>preview();type.SelectedIndexChanged+=(o,e)=>preview();
    Action<int,bool> edit=(idx,current)=>{
     filling=true;try{
      selected=idx;var r=records[Math.Max(0,idx)];var t=ToolType(r);
      name.Text=idx<0?L("Nuovo utensile","New tool"):r[0];mat.Text=MaterialLabel(MaterialKey(r[1]));
-     type.SelectedIndex=t=="Vbit"?1:t=="Drill"?2:0;
+     type.SelectedIndex=Math.Max(0,Array.IndexOf(ToolKinds,t));
      for(int i=0;i<fields.Length;i++){decimal v=current?Params()[i].Value:ToolNumber(r,i+2);fields[i].Value=Math.Min(fields[i].Maximum,Math.Max(fields[i].Minimum,v));}
+     shank.Value=Math.Min(shank.Maximum,Math.Max(shank.Minimum,r.Length==18?ToolNumber(r,16):ToolNumber(r,2)));
      if(ToolHasGeometry(r)){body.Value=ToolNumber(r,13);tip.Value=ToolNumber(r,14);angle.Value=ToolNumber(r,15);}
      else if(type.SelectedIndex==1&&freeTip!=null){body.Value=freeBody.Value;tip.Value=freeTip.Value;angle.Value=freeAngle.Value;}
      idLabel.Text=idx<builtInCount?L("Nuovo / copia DEMO","New / DEMO copy"):(ToolId(r)==0?L("Profilo precedente · assegna ID al salvataggio","Legacy profile · ID assigned on save"):"T"+ToolId(r).ToString("D3"));
@@ -540,9 +553,9 @@ class Studio:Form {
    list.SelectedIndexChanged+=(o,e)=>{if(!filling&&list.SelectedItems.Count==1)edit((int)list.SelectedItems[0].Tag,false);};search.TextChanged+=(o,e)=>populate(selected);
    Func<int> save=()=>{
     int id=selected>=builtInCount&&ToolId(records[selected])>0?ToolId(records[selected]):NextToolId();
-    var t=new[]{"Flat","Vbit","Drill"}[type.SelectedIndex];
-    if(t=="Vbit")FreeCamKernel.Width((double)tip.Value,(double)angle.Value,(double)fields[5].Value,(double)body.Value);
-    var r=ToolRecord(name.Text,mat.Text,fields.Select(n=>n.Value).ToArray(),id,t,body.Value,t=="Vbit"?tip.Value:0,t=="Vbit"?angle.Value:90);
+    var t=ToolKinds[type.SelectedIndex];
+    if(ToolConical(t))FreeCamKernel.Width((double)tip.Value,(double)angle.Value,(double)fields[5].Value,(double)body.Value);
+    var r=ToolRecord(name.Text,mat.Text,fields.Select(n=>n.Value).ToArray(),id,t,body.Value,ToolConical(t)?tip.Value:0,ToolConical(t)?angle.Value:90,shank.Value,t=="Ball"?body.Value/2:0);
     int target=selected>=builtInCount?selected:records.Count;var old=target<records.Count?records[target]:null;
     if(old!=null)records[target]=r;else records.Add(r);
     try{StoreRecords();}catch{if(old!=null)records[target]=old;else records.RemoveAt(target);throw;}
@@ -555,7 +568,7 @@ class Studio:Form {
    actions.Controls.Add(Btn(L("Chiudi","Close"),()=>f.Close(),false));
    int initial=Math.Max(0,SelectedRecord());populate(initial);edit(initial,true);
    Exception uiError=null;
-   if(testing)f.Shown+=(o,e)=>f.BeginInvoke((Action)(()=>{try{Need(list.Items.Count==records.Count&&fields.Length==9&&type.Items.Count==3,"tool library editor controls");Need(split.Panel1.Width>220&&split.Panel2.Width>285,"tool library editor layout");Need(toolIcons.Images.Count==3&&list.Items.Cast<ListViewItem>().All(item=>toolIcons.Images.ContainsKey(item.ImageKey)&&item.SubItems.Count==5),"Tool shape icons and flute column");Need(diagram.Width==355&&diagram.Height==140,"Tool geometry preview size");using(var image=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(image,new Rectangle(Point.Empty,f.Size));image.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tool-library-"+(en?"en":"it")+".png"));}}catch(Exception ex){uiError=ex;}finally{f.Close();}}));
+   if(testing)f.Shown+=(o,e)=>f.BeginInvoke((Action)(()=>{try{Need(list.Items.Count==records.Count&&fields.Length==9&&type.Items.Count==ToolKinds.Length,"tool library editor controls");Need(split.Panel1.Width>220&&split.Panel2.Width>285,"tool library editor layout");Need(toolIcons.Images.Count==ToolKinds.Length&&list.Items.Cast<ListViewItem>().All(item=>toolIcons.Images.ContainsKey(item.ImageKey)&&item.SubItems.Count==5),"Tool shape icons and flute column");Need(diagram.Width==355&&diagram.Height==140,"Tool geometry preview size");using(var image=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(image,new Rectangle(Point.Empty,f.Size));image.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tool-library-"+(en?"en":"it")+".png"));}}catch(Exception ex){uiError=ex;}finally{f.Close();}}));
    f.ShowDialog(owner);if(uiError!=null)throw uiError;
   }
  }
@@ -1012,7 +1025,7 @@ class Studio:Form {
  Need(paths.Count>0,L("Nessun percorso","No path"));string z=F((double)safe.Value);
  StringBuilder b=new StringBuilder("G21 G90 G17 G94 G54\nM5\nG0 Z"+z+"\n");
  decimal rate=decimal.Round(rpm.Value*teeth.Value*chip.Value,0);
- if(cut.Checked){Need(ToolType(records[SelectedRecord()])!="Drill",L("Una punta da foro non è una fresa per lavorazioni XY.","A drill bit is not an XY milling cutter."));Need(approved.Checked&&SelectedRecord()>=builtInCount,L("Salva un profilo personale e verifica i dati reali di utensile e macchina prima del taglio.","Save a personal profile and verify actual tool and machine data before cutting."));Need(feed.Value==rate&&rate>=1&&rate<=10000,L("Completa RPM e mm/dente. XY valido da 1 a 10000 mm/min.","Set RPM and chip load. XY must be 1 to 10000 mm/min."));
+ if(cut.Checked){Need(ToolRealXY(ToolType(records[SelectedRecord()])),L("Geometria non supportata per il taglio XY reale.","Geometry not supported for real XY cutting."));Need(approved.Checked&&SelectedRecord()>=builtInCount,L("Salva un profilo personale e verifica i dati reali di utensile e macchina prima del taglio.","Save a personal profile and verify actual tool and machine data before cutting."));Need(feed.Value==rate&&rate>=1&&rate<=10000,L("Completa RPM e mm/dente. XY valido da 1 a 10000 mm/min.","Set RPM and chip load. XY must be 1 to 10000 mm/min."));
  Need(operation.SelectedIndex!=2||FreeEffective()>0,L("Controlla la geometria della fresa.","Check cutter geometry."));}
  int count=cut.Checked&&FreeMultiOn()?(int)decimal.Ceiling(depth.Value/step.Value):1;
  Need(paths.Sum(v=>(long)v.Count+2)*count<119990,"Max 120000");
@@ -1189,6 +1202,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  File.Delete(app.library);Directory.Delete(Path.GetDirectoryName(app.library));app.records[app.builtInCount]=saved[0].Split('\t');app.RefreshTools(app.builtInCount);Need(app.feed.Value==400&&app.diam.Value==2&&app.plunge.Value==55,"load");app.SelectRecord(1);
  var typed=ToolRecord("V bit test","PCB",new[]{3.175M,1M,10000M,.01M,50M,.12M,.05M,.25M,5M},app.NextToolId(),"Vbit",3.175M,.12M,15M);
  Need(ValidToolRecord(typed)&&ToolType(typed)=="Vbit"&&ToolId(typed)>0&&ToolNumber(typed,14)==.12M,"typed tool record");
+ var ball=ToolRecord("Ball test","Other",new[]{2M,2M,10000M,.01M,50M,.1M,.1M,.25M,5M},app.NextToolId(),"Ball",2M,0,90,3.175M,1M);Need(ball.Length==18&&ValidToolRecord(ball)&&ToolNumber(ball,16)==3.175M&&!ToolRealXY(ToolType(ball)),"v3 ball geometry and cut gate");var badBall=(string[])ball.Clone();badBall[17]="0.1";Need(!ValidToolRecord(badBall),"wrong ball radius rejected");
  app.records.Add(typed);app.StoreRecords();var data=File.ReadAllLines(app.library);Need(data.Length==2&&data[1].Split('\t').SequenceEqual(typed),"typed persisted with legacy");File.Delete(app.library);Directory.Delete(Path.GetDirectoryName(app.library));app.SelectRecord(app.records.Count-1);Need(app.freeVbit.Checked&&app.freeTip.Value==.12M&&app.freeAngle.Value==15M&&app.freeBody.Value==3.175M,"V-bit geometry restored");app.records.RemoveAt(app.records.Count-1);app.SelectRecord(1);
  app.words.Text="O";app.strategy.SelectedIndex=0;app.loops.SelectedIndex=0;app.width.Value=80;app.lockAspect.Checked=false;app.engravingHeight.Value=20;app.TextPath();Need(Math.Abs(app.x1-80)<.05&&Math.Abs(app.y1-20)<.05,"independent engraving dimensions");app.lockAspect.Checked=true;app.Manage();
  app.SelectRecord(0);app.ResetPath();app.Board(Example);Need(app.pts.Count>15,"pcb");app.operation.SelectedIndex=3;app.offset.SelectedIndex=1;app.Contour();Need(app.x1==79.5,"inside");app.offset.SelectedIndex=2;app.Contour();Need(app.x0==-.5,"outside");
