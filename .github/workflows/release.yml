@@ -1,7 +1,7 @@
 name: Native Windows
 on:
   push:
-    branches: [release-free-0510]
+    branches: [release-free-0511]
     paths:
       - 'Studio.cs'
       - 'AssemblyInfo.cs'
@@ -13,7 +13,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: studio-0510-release
+  group: studio-0511-release
   cancel-in-progress: false
 jobs:
   package:
@@ -27,7 +27,7 @@ jobs:
           ./build.cmd
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
           if (!(Test-Path MyMiniCNC-Studio.exe)) { throw 'Missing executable' }
-          if ((Get-Item MyMiniCNC-Studio.exe).VersionInfo.FileVersion -ne '0.5.10.0') { throw 'Incorrect version' }
+          if ((Get-Item MyMiniCNC-Studio.exe).VersionInfo.FileVersion -ne '0.5.11.0') { throw 'Incorrect version' }
       - name: Test CAM, wizard, materials and screenshots in both languages
         shell: pwsh
         run: |
@@ -63,8 +63,8 @@ jobs:
       - name: Verify upgrade from the previous public installer
         shell: pwsh
         run: |
-          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.9/MyMiniCNC-Studio-Setup.exe' -OutFile old-setup.exe
-          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.9/SHA256SUMS.txt' -OutFile old-checksums.txt
+          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.10/MyMiniCNC-Studio-Setup.exe' -OutFile old-setup.exe
+          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.10/SHA256SUMS.txt' -OutFile old-checksums.txt
           $line = Get-Content old-checksums.txt | Where-Object { $_ -match 'MyMiniCNC-Studio-Setup\.exe$' } | Select-Object -First 1
           if (!$line -or ($line -split '\s+')[0].ToLower() -ne (Get-FileHash old-setup.exe -Algorithm SHA256).Hash.ToLower()) { throw 'Previous installer checksum mismatch' }
           $dir = Join-Path $env:RUNNER_TEMP 'Studio Upgrade Test'
@@ -84,20 +84,20 @@ jobs:
           Copy-Item wizard-*.png,preview-*.png,preview-pcb-gap-*.png,updates-*.png,tool-library-*.png dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: studio-0.5.10-windows
+          name: studio-0.5.11-windows
           path: dist/*
       - name: Publish verified beta
-        if: github.ref == 'refs/heads/release-free-0510'
+        if: github.ref == 'refs/heads/release-free-0511'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.5.10 *> $null
-          if ($LASTEXITCODE -eq 0) { throw 'v0.5.10 already exists; do not overwrite published files' }
-          gh release create v0.5.10 --target $env:GITHUB_SHA --draft --prerelease --title "MyMiniCNC Studio v0.5.10 · Windows beta" --notes-file RELEASE-0.5.10.md
+          gh release view v0.5.11 *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'v0.5.11 already exists; do not overwrite published files' }
+          gh release create v0.5.11 --target $env:GITHUB_SHA --draft --prerelease --title "MyMiniCNC Studio v0.5.11 · Windows beta" --notes-file RELEASE-0.5.11.md
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
           $assets = @(Get-ChildItem dist -File | ForEach-Object { $_.FullName })
-          gh release upload v0.5.10 @assets
+          gh release upload v0.5.11 @assets
           if ($LASTEXITCODE -ne 0) { throw 'Release asset upload failed' }
-          gh release edit v0.5.10 --draft=false --prerelease
+          gh release edit v0.5.11 --draft=false --prerelease
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }

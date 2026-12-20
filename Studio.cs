@@ -115,6 +115,79 @@ static class SimpleSvg {
 }
 
 
+// Shared positive-polarity Gerber aperture/region geometry. Unsupported syntax
+// is rejected, never replaced with an assumed circle or bounding rectangle.
+static class GerberGeometry {
+ const double Tolerance=.0005;
+ static void Check(bool ok,string msg){if(!ok)throw new FormatException("Gerber: "+msg);}
+ static double Number(string s){double n;Check(double.TryParse(s,NumberStyles.Float,CultureInfo.InvariantCulture,out n)&&!Double.IsNaN(n)&&!Double.IsInfinity(n)&&Math.Abs(n)<=1000000,"invalid number");return n;}
+ internal static Dictionary<string,string[]> Macros(ref string src){
+  var definitions=new Dictionary<string,string[]>(StringComparer.Ordinal);
+  src=Regex.Replace(src,@"%AM([A-Za-z_][A-Za-z0-9_.-]{0,63})\*([^%]*)%",m=>{
+   var lines=m.Groups[2].Value.Split('*').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
+   Check(definitions.Count<128&&lines.Length>0&&lines.Length<=256&&!definitions.ContainsKey(m.Groups[1].Value),"macro complexity or duplicate");
+   definitions.Add(m.Groups[1].Value,lines);return "";
+  });return definitions;
+ }
+ sealed class Expression {
+  readonly string s;readonly Dictionary<int,double> vars;int i,steps;internal Expression(string text,Dictionary<int,double> v){s=Regex.Replace(text,@"\s","");vars=v;Check(s.Length>0&&s.Length<=256,"macro expression length");}
+  double Bound(double n){Check(++steps<=512&&!Double.IsNaN(n)&&!Double.IsInfinity(n)&&Math.Abs(n)<=1000000,"macro calculation range");return n;}
+  internal double Read(){double n=Sum(0);Check(i==s.Length,"macro expression");return n;}
+  double Sum(int depth){Check(depth<24,"macro expression nesting");double n=Product(depth);while(i<s.Length&&(s[i]=='+'||s[i]=='-')){char op=s[i++];double q=Product(depth);n=Bound(op=='+'?n+q:n-q);}return n;}
+  double Product(int depth){double n=Atom(depth);while(i<s.Length&&(s[i]=='x'||s[i]=='X'||s[i]=='/')){char op=s[i++];double q=Atom(depth);Check(op!='/'||q!=0,"macro division by zero");n=Bound(op=='/'?n/q:n*q);}return n;}
+  double Atom(int depth){Check(i<s.Length&&depth<24,"macro expression");char c=s[i];if(c=='+'||c=='-'){i++;double n=Atom(depth+1);return Bound(c=='-'?-n:n);}
+   if(c=='('){i++;double n=Sum(depth+1);Check(i<s.Length&&s[i++]==')',"macro parentheses");return n;}
+   if(c=='$'){i++;int start=i;while(i<s.Length&&Char.IsDigit(s[i]))i++;int v=0;Check(i>start&&int.TryParse(s.Substring(start,i-start),out v)&&v>=1&&v<=256,"macro variable");double n;return vars.TryGetValue(v,out n)?n:0;}
+   int p=i;while(i<s.Length&&(Char.IsDigit(s[i])||s[i]=='.'))i++;Check(i>p,"macro operand");return Number(s.Substring(p,i-p));
+  }
+ }
+ static M.Geometry Polygon(IList<W.Point> points,bool closed=true){Check(points.Count>=3&&points.Count<=50000,"polygon vertices");var g=new M.StreamGeometry{FillRule=M.FillRule.EvenOdd};using(var c=g.Open()){c.BeginFigure(points[0],true,closed);c.PolyLineTo(points.Skip(1).ToList(),true,false);}return g;}
+ static M.Geometry Transform(M.Geometry shape,M.Matrix matrix){var g=shape.Clone();var old=g.Transform.Value;old.Append(matrix);g.Transform=new M.MatrixTransform(old);return g;}
+ internal static M.Geometry Place(M.Geometry shape,W.Point at,bool mirror){return Transform(shape,new M.Matrix(mirror?-1:1,0,0,1,at.X,at.Y));}
+ internal static W.Rect Bounds(M.Geometry shape,W.Point at){var r=shape.Bounds;r.Offset(at.X,at.Y);return r;}
+ static M.Geometry Rotate(M.Geometry shape,double angle){Check(Math.Abs(angle)<=360000,"macro rotation");var m=M.Matrix.Identity;m.Rotate(angle);return Transform(shape,m);}
+ static M.Geometry Box(double cx,double cy,double width,double height){Check(width>0&&height>0,"invalid rectangular aperture");return new M.RectangleGeometry(new W.Rect(cx-width/2,cy-height/2,width,height));}
+ static M.Geometry Vector(W.Point a,W.Point b,double width){Check(width>0&&(b-a).Length>1e-10,"invalid vector primitive");var n=b-a;n.Normalize();var d=new W.Vector(-n.Y,n.X)*(width/2);return Polygon(new[]{a+d,b+d,b-d,a-d});}
+ static M.Geometry Combine(M.Geometry a,M.Geometry b,bool dark){return M.Geometry.Combine(a,b,dark?M.GeometryCombineMode.Union:M.GeometryCombineMode.Exclude,null,Tolerance,M.ToleranceType.Absolute);}
+ // Read exactly the supported standard primitives and AM expression syntax.
+ internal static M.Geometry Aperture(string type,string arguments,double units,Dictionary<string,string[]> macros){
+  Check(units==1||units==25.4,"missing aperture unit");var p=String.IsNullOrEmpty(arguments)?new double[0]:arguments.Split('X').Select(Number).ToArray();Check(p.Length<=256,"aperture parameter count");
+  M.Geometry shape=null;
+  if(type=="O"){Check(p.Length==2&&p[0]>0&&p[1]>0,"obround aperture");double w=p[0]*units,h=p[1]*units,r=Math.Min(w,h)/2;shape=new M.RectangleGeometry(new W.Rect(-w/2,-h/2,w,h),r,r);}
+  else if(type=="P"){Check(p.Length>=2&&p.Length<=3&&p[0]>0&&p[1]==Math.Floor(p[1])&&p[1]>=3&&p[1]<=12,"polygon aperture");int n=(int)p[1];double rot=p.Length==3?p[2]*Math.PI/180:0,r=p[0]*units/2;shape=Polygon(Enumerable.Range(0,n).Select(i=>new W.Point(r*Math.Cos(rot+i*2*Math.PI/n),r*Math.Sin(rot+i*2*Math.PI/n))).ToList());}
+  else{
+   string[] lines;Check(macros.TryGetValue(type,out lines),"unsupported aperture "+type);
+   var vars=new Dictionary<int,double>();for(int i=0;i<p.Length;i++)vars[i+1]=p[i];
+   foreach(string raw in lines){var line=raw.Trim();if(line.StartsWith("0"))continue;
+    if(line.StartsWith("$")){var m=Regex.Match(line,@"^\$(\d+)\s*=\s*(.+)$");int key=0;Check(m.Success&&int.TryParse(m.Groups[1].Value,out key)&&key>=1&&key<=256,"macro assignment");vars[key]=new Expression(m.Groups[2].Value,vars).Read();continue;}
+    var a=line.Split(',');Check(a.Length>=2&&a.Length<=1024,"macro primitive");int code;Check(int.TryParse(a[0],out code),"macro primitive code");
+    var q=a.Skip(1).Select(x=>new Expression(x,vars).Read()).ToArray();Check(q.Length>=1&&(q[0]==0||q[0]==1),"macro exposure");
+    Func<int,double> u=i=>q[i]*units;M.Geometry part=null;double rotation=0;
+    if(code==1){Check(q.Length==4||q.Length==5,"circle primitive");Check(u(1)>0,"circle diameter");part=new M.EllipseGeometry(new W.Point(u(2),u(3)),u(1)/2,u(1)/2);if(q.Length==5)rotation=q[4];}
+    else if(code==20){Check(q.Length==7,"vector primitive");part=Vector(new W.Point(u(2),u(3)),new W.Point(u(4),u(5)),u(1));rotation=q[6];}
+    else if(code==21){Check(q.Length==6,"centre-line primitive");part=Box(u(3),u(4),u(1),u(2));rotation=q[5];}
+    else if(code==4){Check(q.Length>=9&&q[1]==Math.Floor(q[1])&&q[1]>=3&&q[1]<=256&&q.Length==2+2*((int)q[1]+1)+1,"outline primitive");int n=(int)q[1];var v=Enumerable.Range(0,n+1).Select(i=>new W.Point(u(2+i*2),u(3+i*2))).ToList();Check((v[0]-v.Last()).Length<=1e-8,"macro outline not closed");part=Polygon(v);rotation=q.Last();}
+    else if(code==5){Check(q.Length==6&&q[1]==Math.Floor(q[1])&&q[1]>=3&&q[1]<=12&&u(4)>0,"polygon primitive");int n=(int)q[1];part=Polygon(Enumerable.Range(0,n).Select(i=>new W.Point(u(2)+u(4)/2*Math.Cos(i*2*Math.PI/n),u(3)+u(4)/2*Math.Sin(i*2*Math.PI/n))).ToList());rotation=q[5];}
+    else throw new FormatException("Gerber: unsupported aperture macro primitive "+code);
+    part=Rotate(part,rotation);Check(!part.Bounds.IsEmpty&&part.Bounds.Width<=100&&part.Bounds.Height<=100&&Math.Abs(part.Bounds.Left)<=100&&Math.Abs(part.Bounds.Top)<=100,"macro primitive outside aperture limits");
+    if(q[0]==1)shape=shape==null?part:Combine(shape,part,true);else if(shape!=null)shape=Combine(shape,part,false);
+   }
+  }
+  Check(shape!=null&&!shape.Bounds.IsEmpty&&shape.Bounds.Width>0&&shape.Bounds.Height>0&&shape.Bounds.Width<=100&&shape.Bounds.Height<=100&&shape.GetArea(Tolerance,M.ToleranceType.Absolute)>0,"empty or invalid aperture");if(shape.CanFreeze)shape.Freeze();return shape;
+ }
+ internal static List<W.Point> Arc(W.Point a,W.Point b,double i,double j,bool clockwise){
+  var o=a+new W.Vector(i,j);double r=(a-o).Length,r1=(b-o).Length;Check(r>=.0005&&r<=500&&Math.Abs(r-r1)<=.002,"arc centre/radius");
+  double start=Math.Atan2(a.Y-o.Y,a.X-o.X),end=Math.Atan2(b.Y-o.Y,b.X-o.X),s=end-start;if(clockwise){while(s>=0)s-=2*Math.PI;}else while(s<=0)s+=2*Math.PI;
+  double max=2*Math.Acos(Math.Max(-1,1-Tolerance/r));int n=Math.Max(2,(int)Math.Ceiling(Math.Abs(s)/max));Check(n<=10000,"arc vertex limit");
+  var pts=new List<W.Point>{a};for(int k=1;k<n;k++){double t=start+s*k/n;pts.Add(new W.Point(o.X+r*Math.Cos(t),o.Y+r*Math.Sin(t)));}pts.Add(b);return pts;
+ }
+ internal static M.Geometry Region(List<List<W.Point>> rings){Check(rings.Count>0&&rings.Count<=128&&rings.Sum(x=>(long)x.Count)<=50000,"region complexity");var g=new M.StreamGeometry{FillRule=M.FillRule.EvenOdd};using(var c=g.Open())foreach(var ring in rings){Check(ring.Count>=4&&(ring[0]-ring.Last()).Length<=.00001,"region contour not closed");c.BeginFigure(ring[0],true,true);c.PolyLineTo(ring.Skip(1).ToList(),true,false);}
+  Check(!g.Bounds.IsEmpty&&g.GetArea(Tolerance,M.ToleranceType.Absolute)>0,"empty region");g.Freeze();return g;
+ }
+ internal static M.Geometry CurvedStroke(IList<W.Point> points,double width){var g=new M.StreamGeometry();using(var c=g.Open()){c.BeginFigure(points[0],false,false);c.PolyLineTo(points.Skip(1).ToList(),true,false);}return g.GetWidenedPathGeometry(new M.Pen(M.Brushes.Black,width+.002){StartLineCap=M.PenLineCap.Round,EndLineCap=M.PenLineCap.Round,LineJoin=M.PenLineJoin.Round},Tolerance,M.ToleranceType.Absolute);}
+ internal static string TestGerber="%FSLAX46Y46*%%MOMM*%%LPD*%%AMRounded*4,1,4,-.75,-.55,.75,-.55,.75,.55,-.75,.55,-.75,-.55,0*1,1,$1+$1,-.75,-.55*1,1,$1+$1,.75,-.55*1,1,$1+$1,.75,.55*1,1,$1+$1,-.75,.55*20,1,$1+$1,-.75,-.55,.75,-.55,0*20,1,$1+$1,.75,-.55,.75,.55,0*20,1,$1+$1,.75,.55,-.75,.55,0*20,1,$1+$1,-.75,.55,-.75,-.55,0*%%ADD10Rounded,.25*%%ADD11C,.2*%D10*X2000000Y2000000D03*D11*X6000000Y2000000D02*G75*G02*X4000000Y2000000I-1000000J0D01*G01*G36*X10000000Y2000000D02*X14000000Y2000000D01*X14000000Y6000000D01*X10000000Y6000000D01*X10000000Y2000000D01*G37*M02*";
+}
+
 static class FreeCamKernel {
  internal const double Tol=.005, Guard=.025;
  static readonly CultureInfo CI=CultureInfo.InvariantCulture;
@@ -131,7 +204,7 @@ static class FreeCamKernel {
   int n=multiple?(int)Math.Ceiling(total/step-1e-9):1;Check(n>=1&&n<=200,"Maximum 200 depth passes.");
   return Enumerable.Range(1,n).Select(i=>multiple?Math.Min(i*step,total):total).ToList();
  }
- internal sealed class Feature { internal W.Point A,B; internal double X,Y;internal bool Rect,Flash;internal string Net; }
+ internal sealed class Feature { internal W.Point A,B; internal double X,Y;internal bool Rect,Flash;internal string Net;internal M.Geometry Shape;internal List<W.Point> Curve; }
  internal sealed class Gerber {internal List<Feature> Items=new List<Feature>();internal bool Bottom;}
  internal sealed class Board {internal Gerber Copper;internal W.Rect Bounds;internal double Margin;internal bool Mirror;internal W.Point Map(W.Point p){return new W.Point(Margin+(Mirror?Bounds.Right-p.X:p.X-Bounds.Left),Margin+p.Y-Bounds.Top);}}
  static W.Point Coords(Match m,W.Point? last,double dx,double dy){
@@ -141,7 +214,7 @@ static class FreeCamKernel {
  }
  internal static Gerber ReadGerber(string src){
   Check(src.Length<=16000000,"Gerber file too large.");
-  var result=new Gerber();var aps=new Dictionary<int,double[]>();int ap=0,mode=0;double dx=0,dy=0,units=0;bool end=false,polarity=true;string net=null;W.Point? previous=null;
+  var macros=GerberGeometry.Macros(ref src);var shapes=new Dictionary<int,M.Geometry>();var result=new Gerber();var aps=new Dictionary<int,double[]>();int ap=0,mode=0;double dx=0,dy=0,units=0;bool end=false,polarity=true;string net=null;W.Point? previous=null;int interpolation=1;bool multiQuadrant=false,inRegion=false;var region=new List<List<W.Point>>();int vertices=0;
   foreach(string raw in src.Replace("%","").Split('*')){
    string s=raw.Trim();if(s.Length==0)continue;Check(!end,"Data after M02");
    if(s.StartsWith("G04"))continue;
@@ -152,29 +225,38 @@ static class FreeCamKernel {
    if(s.StartsWith("TA.")||s.StartsWith("TO.")||s.StartsWith("TD."))continue;
    if(s=="M02"){end=true;continue;} if(s=="MOMM"||s=="MOIN"){Check(units==0,"Multiple unit definitions");units=s=="MOMM"?1:25.4;continue;}
    if(s=="LPD"){polarity=true;continue;} if(s=="LPC"){polarity=false;throw new FormatException("Clear polarity not supported.");}
-   if(s=="G01"||s=="G1")continue;
+   if(s=="G01"||s=="G1"){interpolation=1;continue;}
+   if(s=="G02"||s=="G2"){interpolation=2;continue;}if(s=="G03"||s=="G3"){interpolation=3;continue;}if(s=="G75"){multiQuadrant=true;continue;}if(s=="G74"){multiQuadrant=false;continue;}
+   if(s=="G36"){Check(!inRegion,"Invalid region start");inRegion=true;region.Clear();continue;}
+   if(s=="G37"){Check(inRegion,"Unexpected region end");var shape=GerberGeometry.Region(region);result.Items.Add(new Feature{A=new W.Point(0,0),B=new W.Point(0,0),Flash=true,Shape=shape,X=shape.Bounds.Width,Y=shape.Bounds.Height,Net=net});inRegion=false;region.Clear();Check(result.Items.Count<=3500,"Gerber feature limit 3500.");continue;}
    Match m=Regex.Match(s,@"^FSLAX([1-6])([1-6])Y([1-6])([1-6])$");
    if(m.Success){dx=Math.Pow(10,Num(m.Groups[2].Value));dy=Math.Pow(10,Num(m.Groups[4].Value));continue;}
    m=Regex.Match(s,@"^ADD(\d+)([CR]),([\d.]+)(?:X([\d.]+))?$");
    if(m.Success){Check(units>0,"Aperture unit missing");var rect=m.Groups[2].Value=="R";Check(rect==m.Groups[4].Success,"Unsupported aperture");double x=Num(m.Groups[3].Value)*units,y=rect?Num(m.Groups[4].Value)*units:x;Check(x>0&&y>0&&x<=100&&y<=100,"Aperture size");aps.Add(int.Parse(m.Groups[1].Value),new[]{x,y,rect?1d:0d});continue;}
+   m=Regex.Match(s,@"^ADD(\d+)([A-Za-z_][A-Za-z0-9_.-]*)(?:,(.*))?$");
+   if(m.Success){Check(units>0,"Aperture unit missing");int id=int.Parse(m.Groups[1].Value);var shape=GerberGeometry.Aperture(m.Groups[2].Value,m.Groups[3].Value,units,macros);shapes.Add(id,shape);aps.Add(id,new[]{shape.Bounds.Width,shape.Bounds.Height,2d});continue;}
    if(Regex.IsMatch(s,@"^D[1-9]\d+$")&&int.Parse(s.Substring(1))>=10){ap=int.Parse(s.Substring(1));continue;}
    if(Regex.IsMatch(s,@"^D0?[123]$")){mode=int.Parse(s.Substring(1));continue;}
-   m=Regex.Match(s,@"^(?:G0?1)?(?:X([+-]?\d+))?(?:Y([+-]?\d+))?(?:D0?([123]))?$");
-   Check(m.Success&&(m.Groups[1].Success||m.Groups[2].Success)&&units>0&&dx>0&&dy>0&&polarity&&aps.ContainsKey(ap),"Unsupported Gerber command: "+s);
-   if(m.Groups[3].Success)mode=int.Parse(m.Groups[3].Value);Check(mode>=1&&mode<=3,"Missing operation");
-   // Store coordinates in source units until converted. This keeps modal axes exact.
-   W.Point p=Coords(m,previous,dx,dy);var q=new W.Point(p.X*units,p.Y*units);double[] a=aps[ap];
-   if(mode==1){Check(previous.HasValue&&a[2]==0,"Only circular-aperture straight strokes are supported.");
-    result.Items.Add(new Feature{A=new W.Point(previous.Value.X*units,previous.Value.Y*units),B=q,X=a[0],Y=a[1],Net=net});}
-   if(mode==3){result.Items.Add(new Feature{A=q,B=q,X=a[0],Y=a[1],Rect=a[2]!=0,Flash=true,Net=net});}
+   var prefix=Regex.Match(s,@"^G0?([123])(?=[XYIJ])");if(prefix.Success){interpolation=int.Parse(prefix.Groups[1].Value);s=s.Substring(prefix.Length);}
+   m=Regex.Match(s,@"^(?:X([+-]?\d+))?(?:Y([+-]?\d+))?(?:I([+-]?\d+))?(?:J([+-]?\d+))?(?:D0?([123]))?$");
+   Check(m.Success&&(m.Groups[1].Success||m.Groups[2].Success||m.Groups[3].Success||m.Groups[4].Success)&&units>0&&dx>0&&dy>0&&polarity&&(inRegion||aps.ContainsKey(ap)),"Unsupported Gerber command: "+s);
+   if(m.Groups[5].Success)mode=int.Parse(m.Groups[5].Value);Check(mode>=1&&mode<=3,"Missing operation");
+   W.Point p=Coords(m,previous,dx,dy);var q=new W.Point(p.X*units,p.Y*units);double[] a=inRegion?null:aps[ap];List<W.Point> curve=null;
+   if(mode==1&&interpolation!=1){Check(previous.HasValue&&multiQuadrant&&(m.Groups[3].Success||m.Groups[4].Success),"Only valid multi-quadrant arcs supported");var start=new W.Point(previous.Value.X*units,previous.Value.Y*units);curve=GerberGeometry.Arc(start,q,m.Groups[3].Success?Num(m.Groups[3].Value)/dx*units:0,m.Groups[4].Success?Num(m.Groups[4].Value)/dy*units:0,interpolation==2);vertices+=curve.Count;Check(vertices<=90000,"Gerber curve vertex limit");}
+   else Check(!m.Groups[3].Success&&!m.Groups[4].Success,"Unexpected arc offset");
+   if(inRegion){
+    if(mode==2){region.Add(new List<W.Point>{q});vertices++;}else if(mode==1){Check(region.Count>0&&previous.HasValue,"Region needs a starting point");if(curve!=null)region.Last().AddRange(curve.Skip(1));else{region.Last().Add(q);vertices++;}}else throw new FormatException("Region cannot contain flashes");Check(vertices<=90000,"Gerber region vertex limit");
+   }else if(mode==1){Check(previous.HasValue&&a[2]==0,"Only circular-aperture conductive strokes supported");
+    result.Items.Add(new Feature{A=new W.Point(previous.Value.X*units,previous.Value.Y*units),B=q,X=a[0],Y=a[1],Net=net,Curve=curve});}
+   else if(mode==3){M.Geometry shape;shapes.TryGetValue(ap,out shape);result.Items.Add(new Feature{A=q,B=q,X=a[0],Y=a[1],Rect=a[2]==1,Flash=true,Net=net,Shape=shape});}
    previous=p;Check(result.Items.Count<=3500,"Gerber feature limit 3500.");
   }
-  Check(end&&result.Items.Count>0,"Gerber empty or missing M02");return result;
+  Check(end&&!inRegion&&result.Items.Count>0,"Gerber empty, unterminated region or missing M02");return result;
  }
  internal static Board Setup(Gerber copper,double margin){
   Check(copper!=null&&margin>=.5&&margin<=100,"Invalid copper or margin");
   W.Rect bounds=W.Rect.Empty;
-  foreach(var f in copper.Items){var r=new W.Rect(f.A,f.B);r.Inflate(f.X/2,f.Y/2);bounds.Union(r);}
+  foreach(var f in copper.Items){var r=FeatureBounds(f);bounds.Union(r);}
   Check(!bounds.IsEmpty&&bounds.Width+2*margin<=500&&bounds.Height+2*margin<=500,"Working area maximum 500 x 500 mm.");
   return new Board{Copper=copper,Bounds=bounds,Margin=margin};
  }
@@ -185,8 +267,15 @@ static class FreeCamKernel {
   var pen=new M.Pen(M.Brushes.Black,2*delta){LineJoin=M.PenLineJoin.Round,StartLineCap=M.PenLineCap.Round,EndLineCap=M.PenLineCap.Round};
   return Union(geo,geo.GetWidenedPathGeometry(pen,Tol,M.ToleranceType.Absolute));
  }
+ static W.Rect FeatureBounds(Feature f){
+  if(f.Shape!=null)return GerberGeometry.Bounds(f.Shape,f.A);
+  if(f.Curve!=null)return GerberGeometry.CurvedStroke(f.Curve,f.X).Bounds;
+  var r=new W.Rect(f.A,f.B);r.Inflate(f.X/2,f.Y/2);return r;
+ }
  static M.Geometry Geometry(Feature f,Board b){
   W.Point a=b.Map(f.A),z=b.Map(f.B);
+  if(f.Shape!=null)return GerberGeometry.Place(f.Shape,a,b.Mirror);
+  if(f.Curve!=null)return GerberGeometry.CurvedStroke(f.Curve.Select(b.Map).ToList(),f.X);
   if(f.Flash||a==z)return f.Rect?(M.Geometry)new M.RectangleGeometry(new W.Rect(a.X-f.X/2,a.Y-f.Y/2,f.X,f.Y)):new M.EllipseGeometry(a,f.X/2,f.Y/2);
   return new M.LineGeometry(a,z).GetWidenedPathGeometry(new M.Pen(M.Brushes.Black,f.X){StartLineCap=M.PenLineCap.Round,EndLineCap=M.PenLineCap.Round},Tol,M.ToleranceType.Absolute);
  }
@@ -288,6 +377,9 @@ static class FreeCamKernel {
   bool denied=false;try{Isolate(b,.3,1,.3);}catch(FormatException){denied=true;}Check(denied,"oversized tool blocked");
   Check(GapRegions(b,.08,1,.3).Count==0&&GapRegions(b,.3,1,.3).Count>0,"localized named gap");sample.Items.ForEach(f=>f.Net=null);Check(GapRegions(b,.3,1,.3).Count>0,"localized unnamed gap");PreviewCamera.Test();
   Check(Depths(.23,.1,true).Count==3,"multi-depth");
+  var gerber=ReadGerber(GerberGeometry.TestGerber);Check(gerber.Items.Count==3&&gerber.Items[0].Shape!=null&&gerber.Items[1].Curve.Count>10&&gerber.Items[2].Shape!=null,"Macro, arc, filled region");var pad=gerber.Items[0].Shape;Check(Math.Abs(pad.Bounds.Width-2)<.005&&Math.Abs(pad.Bounds.Height-1.6)<.005&&!pad.FillContains(new W.Point(.99,.79)),"True rounded pad, not bounding box");
+  var board=Setup(gerber,5);Check(Copper(board).GetArea()>15&&Rings(Copper(board)).Count>=3,"Filled region and arc protected in copper");
+  bool unsupported=false;try{ReadGerber(GerberGeometry.TestGerber.Replace("20,1,$1+$1","99,1,$1+$1"));}catch(FormatException){unsupported=true;}Check(unsupported,"Unknown macro primitive rejected");
  }
 }
 
@@ -1176,7 +1268,7 @@ class Studio:Form {
   app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.10   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.11   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),ChooseWorkspace,true);top.Controls.Add(workspaceButton);
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -1426,7 +1518,7 @@ Use cylindrical cutters for contours. Origin at nominal lower left. Outside offs
 Choose an installed font or PNG, JPEG or BMP. Vector text follows font edges, holes first. Choose outer shapes, holes or both. Inside offsets into the solid letter and outside into the surrounding space by the tool radius. Outside can produce negative coordinates. Raster fill is optional for text and standard for images. Vector width excludes margins. Check spacing with Tool width. Play shows order, not actual speed. Change threshold or pitch and regenerate. Save before changing source or language.
 
 02   PCB
-Single positive-polarity copper Gerber layer, signed and modal coordinates. Work zero is normalized to the copper boundary plus margin without scaling. Straight circular-aperture tracks and circular/rectangular pads only; unsupported geometry is rejected. V-bit uses angle, tip and depth. Paths are blocked if boundaries merge or disappear. Independently check mirroring and isolation in KiCad.
+Single positive-polarity copper Gerber layer, signed and modal coordinates. Work zero uses nominal copper bounds without margin or scaling. Straight and multi-quadrant arc tracks, supported aperture macros and closed filled regions; unsupported geometry is rejected. V-bit uses angle, tip and depth. Paths are blocked if boundaries merge or disappear. Independently check mirroring and isolation in KiCad.
 
 03   PREVIEW
 Open .nc files with explicit G21 G90 and G0/G1 moves. Slider starts at assumed X0 Y0 Z0. Bounds include rapids. No collision, material removal or spindle simulation. Check envelope compares XYZ moves with user-supplied G54 bounds; Job sheet saves a TXT report.
