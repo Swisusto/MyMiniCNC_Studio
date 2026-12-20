@@ -1066,7 +1066,7 @@ class Studio:Form {
  string L(string a,string b){return en?b:a;}
  FlowLayoutPanel side=new FlowLayoutPanel();
  CanvasView canvas=new CanvasView();
- PreviewCamera previewCamera=new PreviewCamera();List<List<W.Point>> freeCopperRings=new List<List<W.Point>>(),freeGapRings=new List<List<W.Point>>();
+ PreviewCamera previewCamera=new PreviewCamera();bool freePreviewXYZ;List<List<Pt>> freePlannedDepths=new List<List<Pt>>();List<List<W.Point>> freeCopperRings=new List<List<W.Point>>(),freeGapRings=new List<List<W.Point>>();
  Label stat=new Label();
  TrackBar seek=new TrackBar();
  TextBox words=new TextBox();
@@ -1156,7 +1156,7 @@ class Studio:Form {
   freeRegen.Tick+=(o,e)=>FreePreviewNow(false);
   FormClosed+=(o,e)=>freeRegen.Dispose();display();
  }
- void ResetPath(){freeCopperRings.Clear();freeGapRings.Clear();StopPlay();FreeSchedule();report.Text="";output="";pts.Clear();save.Enabled=false;stat.Text=L("Genera o apri un percorso","Generate or open a path");seek.Maximum=0;canvas.Invalidate();}
+ void ResetPath(){freePlannedDepths.Clear();freeCopperRings.Clear();freeGapRings.Clear();StopPlay();FreeSchedule();report.Text="";output="";pts.Clear();save.Enabled=false;stat.Text=L("Genera o apri un percorso","Generate or open a path");seek.Maximum=0;canvas.Invalidate();}
  // Update notifications only: no updater, download, install, restart or telemetry.
  static readonly Version InstalledVersion=new Version(System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
  static bool IsProEdition{get{return Application.ProductName.EndsWith(" PRO",StringComparison.Ordinal);}}
@@ -1327,11 +1327,12 @@ class Studio:Form {
  var mid=new Panel{Dock=DockStyle.Fill,Padding=new Padding(16)};
  stat.Dock=DockStyle.Bottom;stat.Height=58;stat.TextAlign=ContentAlignment.MiddleLeft;seek.Dock=DockStyle.Bottom;seek.TickStyle=TickStyle.None;seek.ValueChanged+=(o,e)=>canvas.Invalidate();
  var cap=new Label{Dock=DockStyle.Top,Height=38,Text=L("VISTA XY    /    Verde  ·  percorso      Blu-grigio  ·  rapido      Bianco  ·  posizione","XY VIEW    /    Green  ·  toolpath      Blue-gray  ·  rapid      White  ·  position"),ForeColor=mint};
- canvas.Dock=DockStyle.Fill;previewCamera.Attach(canvas,()=>false);canvas.Paint+=(o,e)=>Draw(e.Graphics);mid.Controls.Add(canvas);mid.Controls.Add(cap);mid.Controls.Add(seek);mid.Controls.Add(stat);
+ canvas.Dock=DockStyle.Fill;previewCamera.Attach(canvas,()=>freePreviewXYZ);canvas.Paint+=(o,e)=>Draw(e.Graphics);mid.Controls.Add(canvas);mid.Controls.Add(cap);mid.Controls.Add(seek);mid.Controls.Add(stat);
  var viewActions=new FlowLayoutPanel{Dock=DockStyle.Top,Height=49,WrapContents=false,Padding=new Padding(0,3,0,0),BackColor=navy};viewActions.Controls.Add(previewMain);viewActions.Controls.Add(save);
  foreach(var pair in new[]{new KeyValuePair<string,Action>("+",()=>{previewCamera.ZoomAt(1.25,new PointF(canvas.Width/2f,canvas.Height/2f),canvas.ClientSize);canvas.Invalidate();}),new KeyValuePair<string,Action>("−",()=>{previewCamera.ZoomAt(.8,new PointF(canvas.Width/2f,canvas.Height/2f),canvas.ClientSize);canvas.Invalidate();}),new KeyValuePair<string,Action>(L("Adatta","Fit"),()=>{previewCamera.Reset();canvas.Invalidate();})}){
   var zoomBtn=Btn(pair.Key,pair.Value,false);zoomBtn.AutoSize=false;zoomBtn.Width=pair.Key.Length==1?34:66;zoomBtn.Padding=new Padding(0);viewActions.Controls.Add(zoomBtn);
  }
+ var xyzToggle=Btn("XYZ",()=>{freePreviewXYZ=!freePreviewXYZ;previewCamera.Reset();canvas.Invalidate();cap.Text=freePreviewXYZ?L("VISTA XYZ · rotazione sinistra · spostamento destra","XYZ VIEW · left drag rotates · right drag pans"):L("VISTA XY · rotella zoom · trascina per spostare","XY VIEW · wheel zoom · drag to pan");},false);xyzToggle.AutoSize=false;xyzToggle.Width=52;xyzToggle.Padding=new Padding(0);viewActions.Controls.Add(xyzToggle);
  mid.Controls.Add(viewActions);
  
  var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else if(shape.SelectedIndex==2)LoadLogo();else Contour();},true);
@@ -1354,8 +1355,28 @@ class Studio:Form {
  headerBar.ClientSizeChanged+=(o,e)=>fitHeader();top.Layout+=(o,e)=>fitHeader();
  Controls.Add(mid);Controls.Add(sideHost);Controls.Add(CreateUpdateBanner());Controls.Add(headerBar);Controls.Add(support);FreeGeometryUI();ResetPath();TextPath();
  Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing)BeginInvoke((Action)(()=>{try{ChooseWorkspace();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
+ // The XYZ camera is strictly view-only. A dry-run file remains at safe Z;
+ // the optional dashed projection represents the proposed depth series only.
+ void DrawFreeXYZ(Graphics g,int w,int h){
+  if(w<80||h<80)return;g.SmoothingMode=SmoothingMode.AntiAlias;
+  double loZ=pts.Min(p=>p.z),hiZ=pts.Max(p=>p.z);if(freePlannedDepths.Count>0)loZ=Math.Min(loZ,freePlannedDepths.Min(r=>r.Min(p=>p.z)));
+  double lx=Math.Min(0,x0),rx=Math.Max(0,x1),ly=Math.Min(0,y0),ry=Math.Max(0,y1);
+  var corners=new List<PointF>();foreach(double x in new[]{lx,rx})foreach(double y in new[]{ly,ry})foreach(double z in new[]{loZ,hiZ})corners.Add(previewCamera.Project(x,y,z));
+  float ax=corners.Min(q=>q.X),bx=corners.Max(q=>q.X),ay=corners.Min(q=>q.Y),by=corners.Max(q=>q.Y);double scale=Math.Min((w-52)/Math.Max(.1,bx-ax),(h-104)/Math.Max(.1,by-ay));
+  Func<double,double,double,PointF> map=(x,y,z)=>{var q=previewCamera.Project(x,y,z);return previewCamera.Map(new PointF((float)(w/2+(q.X-(ax+bx)/2)*scale),(float)(h/2+(q.Y-(ay+by)/2)*scale)),canvas.ClientSize);};
+  Func<Pt,PointF> to=p=>map(p.x,p.y,p.z);
+  using(var plane=new Pen(Color.FromArgb(110,132,151,179),1){DashStyle=DashStyle.Dash})g.DrawPolygon(plane,new[]{map(lx,ly,0),map(rx,ly,0),map(rx,ry,0),map(lx,ry,0)});
+  using(var planPen=new Pen(Color.FromArgb(65,216,128),1.2f){DashStyle=DashStyle.Dot})foreach(var path in freePlannedDepths)if(path.Count>1)g.DrawLines(planPen,path.Select(to).ToArray());
+  using(var cutPen=new Pen(Color.FromArgb(65,216,128),1.5f))using(var rapidPen=new Pen(Color.FromArgb(115,132,151,179),1){DashStyle=DashStyle.Dash})using(var zp=new Pen(Color.Orange,1.3f)){
+   for(int i=1;i<=seek.Value&&i<pts.Count;i++){var a=pts[i-1];var b=pts[i];if(b.rapid&&!rapids.Checked)continue;g.DrawLine(b.rapid||!cut.Checked&&output!=""?rapidPen:a.z!=b.z?zp:cutPen,to(a),to(b));}
+  }
+  var zero=map(0,0,0);using(var p=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(p,zero.X-5,zero.Y-5,10,10);g.DrawLine(p,zero,map(0,0,hiZ));}g.DrawString("G54",Font,Brushes.DeepSkyBlue,zero.X+6,zero.Y+4);
+  using(var bg=new SolidBrush(ink))g.FillRectangle(bg,0,0,w,48);
+  using(var b=new SolidBrush(white)){g.DrawString(freePlannedDepths.Count>0?L("Verde tratteggiato: taglio teorico · grigio: programma a vuoto","Dotted green: planned cut · grey: actual dry run"):L("Verde: percorso · ambra: movimento Z · grigio: rapido","Green: path · amber: Z motion · grey: rapid"),Font,b,10,8);
+  g.DrawString(L("Z minima programma: ","Program Z minimum: ")+F(pts.Skip(1).Min(p=>p.z))+" mm"+(freePlannedDepths.Count>0?L(" | Z obiettivo: "," | Target Z: ")+F(loZ)+" mm":""),Font,b,10,28);}
+ }
  void Draw(Graphics g){
- int w=canvas.Width,h=canvas.Height;g.Clear(ink);
+ int w=canvas.Width,h=canvas.Height;g.Clear(ink);if(freePreviewXYZ&&pts.Count>=2){DrawFreeXYZ(g,w,h);return;}
  using(var grid=new Pen(navy)){for(int i=0;i<w;i+=28)g.DrawLine(grid,i,0,i,h);for(int j=0;j<h;j+=28)g.DrawLine(grid,0,j,w,j);}
  if((pts.Count<2&&freeCopperRings.Count==0)||w<60||h<60)return;
  double lx=pts.Count>=2?x0:Double.PositiveInfinity,rx=pts.Count>=2?x1:Double.NegativeInfinity,ly=pts.Count>=2?y0:Double.PositiveInfinity,ry=pts.Count>=2?y1:Double.NegativeInfinity;
@@ -1392,7 +1413,7 @@ class Studio:Form {
  if(move){Need(mm&&abs&&mode>=0&&!dwell,err+" · G21 G90 G0/G1");p.rapid=mode==0;list.Add(p);Need(list.Count<=120000,"120000");}}
  Need(list.Count>1,"G0/G1?");pts=list;x0=pts.Min(p=>p.x);x1=pts.Max(p=>p.x);y0=pts.Min(p=>p.y);y1=pts.Max(p=>p.y);seek.Maximum=pts.Count-1;seek.Value=seek.Maximum;canvas.Invalidate();}
  string Pick(string filter){using(var d=new OpenFileDialog{Filter=filter}){if(d.ShowDialog()!=DialogResult.OK)return null;Need(new FileInfo(d.FileName).Length<16000000,"Max 16 MB");return d.FileName;}}
- void OpenCode(){FreeAutoStop();string f=Pick("G-code|*.nc;*.tap;*.gcode;*.txt");if(f==null)return;ResetPath();Parse(File.ReadAllText(f));ReportPath();}
+ void OpenCode(){freePlannedDepths.Clear();FreeAutoStop();string f=Pick("G-code|*.nc;*.tap;*.gcode;*.txt");if(f==null)return;ResetPath();Parse(File.ReadAllText(f));ReportPath();}
  void Generate(List<List<PointF>> paths,double nominalWidth=-1,double nominalHeight=-1){
  Need(paths.Count>0,L("Nessun percorso","No path"));
  lastOriginWidth=nominalWidth>=0?nominalWidth:Math.Max(0,paths.SelectMany(r=>r).Max(q=>q.X));lastOriginHeight=nominalHeight>=0?nominalHeight:Math.Max(0,paths.SelectMany(r=>r).Max(q=>q.Y));
@@ -1408,7 +1429,9 @@ class Studio:Form {
  b.AppendLine((i==0?"G0":"G1")+" X"+F(path[i].X-origin.X)+" Y"+F(path[i].Y-origin.Y)+(i==0?"":" F"+feed.Value));
  if(i==0&&cut.Checked)b.AppendLine("G1 Z-"+F((double)(FreeMultiOn()?Math.Min(depth.Value,step.Value*pass):depth.Value))+" F"+plunge.Value);}
  b.AppendLine("G0 Z"+z);Need(b.Length<3000000,L("Troppi segmenti","Too many segments"));}
- b.AppendLine("M5\nM30");string code=b.ToString();Need(VerifyCycle(code,cut.Checked,z,rpm.Value),"Invalid spindle cycle");freeRegen.Stop();Parse(code);output=code;save.Enabled=true;ReportPath();}
+ b.AppendLine("M5\nM30");string code=b.ToString();Need(VerifyCycle(code,cut.Checked,z,rpm.Value),"Invalid spindle cycle");freePlannedDepths.Clear();
+ if(!cut.Checked){int levels=FreeMultiOn()?(int)decimal.Ceiling(depth.Value/step.Value):1;Need(levels<=200&&paths.Sum(v=>(long)v.Count)*levels<119990,"Planned depth preview complexity");for(int pass=1;pass<=levels;pass++){double dz=-(double)(FreeMultiOn()?Math.Min(depth.Value,step.Value*pass):depth.Value);foreach(var path in paths)freePlannedDepths.Add(path.Select(q=>new Pt(q.X-origin.X,q.Y-origin.Y,dz,false)).ToList());}}
+ freeRegen.Stop();Parse(code);output=code;save.Enabled=true;ReportPath();}
  static bool VerifyCycle(string code,bool real,string safeZ,decimal spindleRpm){return CncSpindleCycle.Verify(code,real,safeZ,spindleRpm);}
 
  void Export(){if(freeRegen.Enabled||output=="")return;Need(VerifyCycle(output,cut.Checked,F((double)safe.Value),rpm.Value),"Invalid spindle cycle");
@@ -1621,7 +1644,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  Need(!VerifyCycle(app.output.Replace("G4 P10","G4 P2"),true,"5",10000M),"short spindle dwell rejected");
  Need(!VerifyCycle(app.output.Replace("G0 Z5","G0 Z4"),true,"5",10000M),"wrong clearance rejected");
  Need(!VerifyCycle(app.output.Replace("M5\nM30","M5\nG0 X0 Y0\nM30").Replace("M5\r\nM30","M5\r\nG0 X0 Y0\r\nM30"),true,"5",10000M),"movement after spindle stop rejected");
- app.cut.Checked=false;app.TextPath();Need(!app.output.Contains("M3 S")&&!app.output.Contains("G4 P")&&!app.output.Contains("Z-")&&app.output.Replace("\r\n","\n").EndsWith("M5\nM30\n"),"dry spindle off and stop in place");
+ app.cut.Checked=false;app.TextPath();Need(app.freePlannedDepths.Count>0&&app.freePlannedDepths.SelectMany(q=>q).Min(q=>q.z)<0,"Dry file and theoretical depth preview separate");app.freePreviewXYZ=true;app.canvas.Invalidate();Application.DoEvents();app.freePreviewXYZ=false;Need(!app.output.Contains("M3 S")&&!app.output.Contains("G4 P")&&!app.output.Contains("Z-")&&app.output.Replace("\r\n","\n").EndsWith("M5\nM30\n"),"dry spindle off and stop in place");
  bool reject=false;try{app.Parse("G21 G90\nG2 X1");}catch{reject=true;}Need(reject,"arc");
  app.Parse("G21 G90\nG0 X2 Y3\nG1 X50 Y20");Need(app.x1==50&&app.y1==20,"bounds");
  return 0;}
