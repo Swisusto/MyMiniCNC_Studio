@@ -135,7 +135,16 @@ static class FreeCamKernel {
 }
 
 class CanvasView:Panel {
- public CanvasView(){DoubleBuffered=true;ResizeRedraw=true;}
+ public double Zoom=1; public PointF Pan; Point drag; bool moving;
+ public CanvasView(){DoubleBuffered=true;ResizeRedraw=true;TabStop=true;}
+ public void Fit(){Zoom=1;Pan=PointF.Empty;Invalidate();}
+ public void ZoomAt(double factor,Point p){double next=Math.Max(0.25,Math.Min(40,Zoom*factor));double ratio=next/Zoom;double x=p.X-Width/2.0,y=p.Y-Height/2.0;Pan=new PointF((float)(x+(Pan.X-x)*ratio),(float)(y+(Pan.Y-y)*ratio));Zoom=next;Invalidate();}
+ protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);ZoomAt(Math.Pow(1.2,e.Delta/120.0),e.Location);}
+ protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);Focus();if(e.Button==MouseButtons.Left){drag=e.Location;moving=true;Capture=true;Cursor=Cursors.Hand;}}
+ protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(moving){Pan=new PointF(Pan.X+e.X-drag.X,Pan.Y+e.Y-drag.Y);drag=e.Location;Invalidate();}}
+ protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);moving=false;Capture=false;Cursor=Cursors.Default;}
+ protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){moving=false;Cursor=Cursors.Default;}}
+ protected override void OnDoubleClick(EventArgs e){base.OnDoubleClick(e);Fit();}
 }
 class NightBox:ComboBox {
  public NightBox(){DrawMode=DrawMode.OwnerDrawFixed;ItemHeight=22;}
@@ -975,7 +984,7 @@ class Studio:Form {
  foreach(var n in Params())n.ValueChanged+=(o,e)=>InvalidateApproval();words.TextChanged+=(o,e)=>ResetPath();fonts.SelectedIndexChanged+=(o,e)=>ResetPath();
  var mid=new Panel{Dock=DockStyle.Fill,Padding=new Padding(16)};
  stat.Dock=DockStyle.Bottom;stat.Height=58;stat.TextAlign=ContentAlignment.MiddleLeft;seek.Dock=DockStyle.Bottom;seek.TickStyle=TickStyle.None;seek.ValueChanged+=(o,e)=>canvas.Invalidate();
- var cap=new Label{Dock=DockStyle.Top,Height=38,Text=L("VISTA XY    /    Ambra  ·  avanzamento      Blu-grigio  ·  rapido      Bianco  ·  posizione","XY VIEW    /    Amber  ·  feed      Blue-gray  ·  rapid      White  ·  position"),ForeColor=mint};
+ var cap=new Label{Dock=DockStyle.Top,Height=38,Text=L("VISTA XY    /    Verde · percorso   |   Rotella: zoom   |   Trascina: sposta   |   Doppio clic: adatta","XY VIEW    /    Green · path   |   Wheel: zoom   |   Drag: pan   |   Double click: fit"),ForeColor=mint};
  canvas.Dock=DockStyle.Fill;canvas.Paint+=(o,e)=>Draw(e.Graphics);mid.Controls.Add(canvas);mid.Controls.Add(cap);mid.Controls.Add(seek);mid.Controls.Add(stat);
  var viewActions=new FlowLayoutPanel{Dock=DockStyle.Top,Height=49,WrapContents=false,Padding=new Padding(0,3,0,0),BackColor=navy};viewActions.Controls.Add(previewMain);viewActions.Controls.Add(save);mid.Controls.Add(viewActions);
  
@@ -1003,10 +1012,10 @@ class Studio:Form {
  int w=canvas.Width,h=canvas.Height;g.Clear(ink);
  using(var grid=new Pen(navy)){for(int i=0;i<w;i+=28)g.DrawLine(grid,i,0,i,h);for(int j=0;j<h;j+=28)g.DrawLine(grid,0,j,w,j);}
  if(pts.Count<2||w<60||h<60)return;
- double k=Math.Min((w-48)/Math.Max(0.001,x1-x0),(h-48)/Math.Max(0.001,y1-y0));
- Func<Pt,PointF> to=p=>new PointF((float)(w/2+(p.x-(x1+x0)/2)*k),(float)(h/2-(p.y-(y1+y0)/2)*k));
+ double k=Math.Min((w-48)/Math.Max(0.001,x1-x0),(h-48)/Math.Max(0.001,y1-y0))*canvas.Zoom;
+ Func<Pt,PointF> to=p=>new PointF((float)(w/2+canvas.Pan.X+(p.x-(x1+x0)/2)*k),(float)(h/2+canvas.Pan.Y-(p.y-(y1+y0)/2)*k));
  g.SmoothingMode=SmoothingMode.AntiAlias;
- if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,k*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(mint,1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
+ if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,k*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(Color.FromArgb(52,199,123),1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
  b.DashStyle=DashStyle.Dash;for(int i=1;i<=seek.Value;i++)if(!pts[i].rapid||rapids.Checked)g.DrawLine(pts[i].rapid?b:a,to(pts[i-1]),to(pts[i]));}
  Pt last=pts[seek.Value];PointF m=to(last);g.FillEllipse(Brushes.White,m.X-4,m.Y-4,8,8);
  stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino manuale","CUT · G54 · manual spindle"):L("PROVA A VUOTO · G54","DRY RUN · G54"));}
@@ -1022,7 +1031,7 @@ class Studio:Form {
  else if(a=="X"){p.x=n;move=true;}else if(a=="Y"){p.y=n;move=true;}else if(a=="Z"){p.z=n;move=true;}
  else Need("FNS".Contains(a)||(a=="P"&&dwell)||(a=="M"&&new double[]{2,3,4,5,30}.Contains(n)),err);}
  if(move){Need(mm&&abs&&mode>=0&&!dwell,err+" · G21 G90 G0/G1");p.rapid=mode==0;list.Add(p);Need(list.Count<=120000,"120000");}}
- Need(list.Count>1,"G0/G1?");pts=list;x0=pts.Min(p=>p.x);x1=pts.Max(p=>p.x);y0=pts.Min(p=>p.y);y1=pts.Max(p=>p.y);seek.Maximum=pts.Count-1;seek.Value=seek.Maximum;canvas.Invalidate();}
+ Need(list.Count>1,"G0/G1?");pts=list;x0=pts.Min(p=>p.x);x1=pts.Max(p=>p.x);y0=pts.Min(p=>p.y);y1=pts.Max(p=>p.y);seek.Maximum=pts.Count-1;seek.Value=seek.Maximum;canvas.Fit();}
  string Pick(string filter){using(var d=new OpenFileDialog{Filter=filter}){if(d.ShowDialog()!=DialogResult.OK)return null;Need(new FileInfo(d.FileName).Length<16000000,"Max 16 MB");return d.FileName;}}
  void OpenCode(){FreeAutoStop();string f=Pick("G-code|*.nc;*.tap;*.gcode;*.txt");if(f==null)return;ResetPath();Parse(File.ReadAllText(f));ReportPath();}
  void Generate(List<List<PointF>> paths){
@@ -1193,7 +1202,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.tools.SelectedIndex=1;Need(app.diam.Value==3.175M&&!app.approved.Enabled,"tool selection");
  app.cut.Checked=true;bool blocked=false;try{app.Contour();}catch{blocked=true;}Need(blocked,"demo cannot cut");app.cut.Checked=false;
  app.ApplyWizard(0,1,true);app.width.Value=80;app.TextPath();
- app.Show();app.Refresh();Application.DoEvents();var originalSize=app.Size;app.Size=new Size(880,700);app.PerformLayout();Application.DoEvents();foreach(Control cmd in app.headerCommands.Controls)Need(app.headerCommands.ClientRectangle.Contains(cmd.Bounds),"toolbar command fits: "+cmd.Text);Need(app.save.Parent.Controls.Cast<Control>().All(c=>app.save.Parent.ClientRectangle.Contains(c.Bounds)),"preview and file generation controls fit");Need(app.versionButton.Height==app.updateCheck.Height&&app.versionButton.Top==app.updateCheck.Top,"matching update button heights and alignment");Need(app.sideScroll.MaximumOffset>0,"scrolling available");app.sideScroll.ScrollTo(app.sideScroll.MaximumOffset);Application.DoEvents();Need(app.sideScroll.Offset>0&&Math.Abs(app.sideScroll.Offset-app.sideScroll.MaximumOffset)<=2,"dark scrollbar reaches bottom");app.sideScroll.ScrollTo(0);Application.DoEvents();Need(app.sideScroll.Offset==0,"dark scrollbar returns to top");app.Size=originalSize;app.PerformLayout();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
+ app.Show();app.Refresh();Application.DoEvents();app.canvas.Fit();var anchor=new Point(app.canvas.Width/2+30,app.canvas.Height/2+20);app.canvas.ZoomAt(2,anchor);Need(app.canvas.Zoom==2&&Math.Abs(app.canvas.Pan.X+30)<1&&Math.Abs(app.canvas.Pan.Y+20)<1,"cursor anchored preview zoom");app.canvas.ZoomAt(1000,anchor);Need(app.canvas.Zoom==40,"preview zoom upper bound");app.canvas.Fit();Need(app.canvas.Zoom==1&&app.canvas.Pan.IsEmpty,"preview fit reset");var originalSize=app.Size;app.Size=new Size(880,700);app.PerformLayout();Application.DoEvents();foreach(Control cmd in app.headerCommands.Controls)Need(app.headerCommands.ClientRectangle.Contains(cmd.Bounds),"toolbar command fits: "+cmd.Text);Need(app.save.Parent.Controls.Cast<Control>().All(c=>app.save.Parent.ClientRectangle.Contains(c.Bounds)),"preview and file generation controls fit");Need(app.versionButton.Height==app.updateCheck.Height&&app.versionButton.Top==app.updateCheck.Top,"matching update button heights and alignment");Need(app.sideScroll.MaximumOffset>0,"scrolling available");app.sideScroll.ScrollTo(app.sideScroll.MaximumOffset);Application.DoEvents();Need(app.sideScroll.Offset>0&&Math.Abs(app.sideScroll.Offset-app.sideScroll.MaximumOffset)<=2,"dark scrollbar reaches bottom");app.sideScroll.ScrollTo(0);Application.DoEvents();Need(app.sideScroll.Offset==0,"dark scrollbar returns to top");app.Size=originalSize;app.PerformLayout();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preview-"+label+".png"));}
  app.SetUpdateStatus(new Version(InstalledVersion.Major,InstalledVersion.Minor,InstalledVersion.Build+1),app.L("Novità di esempio\n• Miglioramenti al controllo versioni","Example release notes\n• Improved version checks"),true,false);app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"updates-"+label+".png"));}app.SetUpdateStatus(null,null,false,true);
   app.words.Text="B";app.width.Value=60;app.TextPath();Need(app.lastLoops==3,"B rings "+app.lastLoops);
  if(args.Contains("--sample"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"B-dry.nc"),app.output);app.loops.SelectedIndex=2;app.TextPath();Need(app.lastLoops==2,"B holes");
