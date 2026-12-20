@@ -1,0 +1,46 @@
+name: Publish verified FREE 0.5.13
+on:
+  push:
+    branches: [release-free-0513-public-beta]
+    paths: ['.github/workflows/publish-studio-0513.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    concurrency: studio-free-0513-release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm exact tested build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/runs/50674706135 --jq .conclusion)" = success
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/runs/50674706135 --jq .head_sha)" = f31594195b4e90bc24fcf0fe328ee12b6b3dcbf8
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-0.5.13-windows
+          path: candidate
+          run-id: 50674706135
+          github-token: ${{ github.token }}
+      - name: Verify and publish exact user-downloadable files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd candidate
+          tr -d '\r' < SHA256SUMS.txt > verified.txt
+          sha256sum -c verified.txt
+          rm verified.txt
+          cd ..
+          if gh release view v0.5.13 >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite'
+            exit 1
+          fi
+          gh release create v0.5.13 candidate/MyMiniCNC-Studio-Setup.exe candidate/MyMiniCNC-Studio.zip candidate/SHA256SUMS.txt --target f31594195b4e90bc24fcf0fe328ee12b6b3dcbf8 --title 'MyMiniCNC Studio FREE 0.5.13 · Public beta' --notes-file RELEASE-0.5.13.md --prerelease
+          mkdir served
+          for f in MyMiniCNC-Studio-Setup.exe MyMiniCNC-Studio.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 4 --retry-all-errors --max-time 120 "https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.13/$f" -o "served/$f"
+            cmp "candidate/$f" "served/$f"
+          done
