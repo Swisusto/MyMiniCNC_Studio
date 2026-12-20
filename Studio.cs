@@ -196,6 +196,10 @@ class Studio:Form {
  static Color ink=Color.FromArgb(17,24,39), navy=Color.FromArgb(25,34,54), mint=Color.FromArgb(245,172,69), white=Color.WhiteSmoke;
 
  ComboBox operation=new NightBox(),tools=new NightBox(),materials=new NightBox(),shape=new NightBox(),offset=new NightBox();
+ ComboBox cncOperation=new NightBox();Button workspaceButton;bool syncingWorkspace;bool PcbWorkspace{get{return operation.SelectedIndex==2;}}
+ void SetWorkspace(bool pcb){int target=pcb?2:(cncOperation.SelectedIndex==1?1:cncOperation.SelectedIndex==2?3:0);operation.SelectedIndex=target;}
+ void SyncWorkspace(){syncingWorkspace=true;try{operation.Visible=false;cncOperation.Visible=!PcbWorkspace;if(!PcbWorkspace){int i=operation.SelectedIndex==3?2:operation.SelectedIndex;cncOperation.SelectedIndex=Math.Max(0,Math.Min(2,i));}if(workspaceButton!=null)workspaceButton.Text=PcbWorkspace?L("Area PCB","PCB workspace"):L("Area CNC","CNC workspace");}finally{syncingWorkspace=false;}}
+ void ChooseWorkspace(){using(var f=new Form{Text=L("Scegli lavorazione","Choose workspace"),Size=new Size(650,300),MinimumSize=new Size(570,270),StartPosition=FormStartPosition.CenterParent,BackColor=ink,ForeColor=white,Font=Font,AutoScaleMode=AutoScaleMode.Dpi}){var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=3,Padding=new Padding(16),BackColor=ink};grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.RowStyles.Add(new RowStyle(SizeType.Absolute,49));grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));grid.RowStyles.Add(new RowStyle(SizeType.Absolute,40));f.Controls.Add(grid);var title=new Label{Text=L("Cosa vuoi lavorare?","What do you want to mill?"),Font=new Font(Font.FontFamily,15,FontStyle.Bold),ForeColor=mint,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};grid.Controls.Add(title,0,0);grid.SetColumnSpan(title,2);Action<bool,string> add=(pcb,label)=>{var b=Btn(label,()=>{SetWorkspace(pcb);f.DialogResult=DialogResult.OK;f.Close();},true);b.AutoSize=false;b.Dock=DockStyle.Fill;b.Margin=new Padding(5);grid.Controls.Add(b,pcb?0:1,1);};add(true,L("PCB\nGerber / circuiti stampati","PCB\nGerber / circuit boards"));add(false,L("CNC\nTesto, immagini, contorni, STL PRO","CNC\nText, images, contours, STL PRO"));var note=new Label{Text=L("Libreria utensili condivisa • cambia area dalla barra superiore","Shared tool library • switch workspace from the top bar"),TextAlign=ContentAlignment.MiddleLeft,Dock=DockStyle.Fill};grid.Controls.Add(note,0,2);grid.SetColumnSpan(note,2);f.ShowDialog(this);}}
  List<int> toolRows=new List<int>();List<string> materialKeys=new List<string>();bool syncing;int builtInCount;
  CheckBox approved=new CheckBox();Label profileStatus;
  NumericUpDown rpm,teeth,chip,step,high;
@@ -333,7 +337,7 @@ class Studio:Form {
  void SelectBox(ComboBox c,params string[] items){Dark(c);c.Items.AddRange(items);if(items.Length>0)c.SelectedIndex=0;side.Controls.Add(c);}
  void InitTools(){
  Title(L("01   OPÉRAZIONE","01   OPERATION").Replace("É","E"));
- SelectBox(operation,L("Incisione lettere","Text engraving"),L("Incisione immagini","Image engraving"),"PCB · Gerber",L("Fresatura contorni","Contour milling"));
+ SelectBox(operation,L("Incisione lettere","Text engraving"),L("Incisione immagini","Image engraving"),"PCB · Gerber",L("Fresatura contorni","Contour milling"));operation.Visible=false;SelectBox(cncOperation,L("Incisione lettere","Text engraving"),L("Incisione immagini","Image engraving"),L("Fresatura contorni","Contour milling"));cncOperation.SelectedIndexChanged+=(o,e)=>{if(!syncingWorkspace&&cncOperation.SelectedIndex>=0)operation.SelectedIndex=cncOperation.SelectedIndex==2?3:cncOperation.SelectedIndex;};
  Title(L("02   MATERIALE E UTENSILE","02   MATERIAL & TOOL"));SelectBox(materials);SelectBox(tools);
  profileStatus=Title("");profileStatus.Height=38;profileStatus.Font=new Font(Font.FontFamily,9);
  var bar=new FlowLayoutPanel{Height=44,Width=278};
@@ -938,7 +942,7 @@ class Studio:Form {
  }
  public Studio(bool english){
  en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.6   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
- var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;
+ var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),ChooseWorkspace,true);top.Controls.Add(workspaceButton);
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
  top.Controls.Add(Btn(L("Primi passi","Getting started"),ShowWizard,false));
@@ -977,7 +981,7 @@ class Studio:Form {
  
  var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else Contour();},true);
  side.Controls.Add(go);side.Controls.SetChildIndex(go,2);side.Controls.SetChildIndex(pcb,3);
- SetupVector(mid); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();words.Visible=fonts.Visible=i==0;width.Parent.Visible=i!=2;lockAspect.Visible=i==0||i==1;engravingHeight.Parent.Visible=(i==0||i==1)&&!lockAspect.Checked;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;spacing.Parent.Visible=threshold.Parent.Visible=i==1||(i==0&&strategy.SelectedIndex==3);
+ SetupVector(mid); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();SyncWorkspace();words.Visible=fonts.Visible=i==0;width.Parent.Visible=i!=2;lockAspect.Visible=i==0||i==1;engravingHeight.Parent.Visible=(i==0||i==1)&&!lockAspect.Checked;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;spacing.Parent.Visible=threshold.Parent.Visible=i==1||(i==0&&strategy.SelectedIndex==3);
  pcb.Visible=i==2;go.Visible=i!=2;go.Text=i==0?L("Genera testo","Generate text"):i==1?L("Carica immagine","Load image"):L("Genera contorno","Generate contour");
  shape.Visible=offset.Visible=i==3;high.Parent.Visible=i==3&&shape.SelectedIndex==0;
  InvalidateApproval();ResetPath();side.ResumeLayout();};
@@ -994,7 +998,7 @@ class Studio:Form {
  Action fitHeader=()=>{int used=top.Padding.Horizontal;foreach(Control c in top.Controls)used+=Math.Max(c.Width,c.GetPreferredSize(Size.Empty).Width)+c.Margin.Horizontal;int h=used>headerBar.ClientSize.Width?151:105;if(headerBar.Height!=h)headerBar.Height=h;};
  headerBar.ClientSizeChanged+=(o,e)=>fitHeader();top.Layout+=(o,e)=>fitHeader();
  Controls.Add(mid);Controls.Add(sideHost);Controls.Add(CreateUpdateBanner());Controls.Add(headerBar);Controls.Add(support);FreeGeometryUI();ResetPath();TextPath();
- Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing&&!WizardSeen(wizardMarker))BeginInvoke((Action)(()=>{try{ShowWizard();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
+ Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing)BeginInvoke((Action)(()=>{try{ChooseWorkspace();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
  void Draw(Graphics g){
  int w=canvas.Width,h=canvas.Height;g.Clear(ink);
  using(var grid=new Pen(navy)){for(int i=0;i<w;i+=28)g.DrawLine(grid,i,0,i,h);for(int j=0;j<h;j+=28)g.DrawLine(grid,0,j,w,j);}
@@ -1181,6 +1185,7 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  wiz.MovePage(1);Need(wiz.Page==2,"wizard review");wiz.Refresh();Application.DoEvents();
  using(var shot=new Bitmap(wiz.Width,wiz.Height)){wiz.DrawToBitmap(shot,new Rectangle(Point.Empty,wiz.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"wizard-3-"+label+".png"));}
  wiz.MovePage(-1);Need(wiz.Page==1,"wizard back");wiz.Close();}
+ app.SetWorkspace(true);Need(app.PcbWorkspace&&app.workspaceButton.Text==app.L("Area PCB","PCB workspace"),"PCB workspace selection");app.SetWorkspace(false);Need(!app.PcbWorkspace&&app.workspaceButton.Text==app.L("Area CNC","CNC workspace"),"CNC workspace selection");
  for(int i=0;i<4;i++){app.ApplyWizard(i,i==2?0:1,true);Need(app.operation.SelectedIndex==i&&!app.cut.Checked&&app.output.Contains("G0 Z")&&!app.output.Contains("Z-")&&app.pts.Count>1,"wizard dry demo "+i);}
  app.ApplyWizard(3,1,false);Need(app.output==""&&!app.save.Enabled&&!app.cut.Checked,"wizard blank");
  app.materials.SelectedIndex=app.materialKeys.IndexOf("Aluminum");Need(MaterialKey(app.records[app.SelectedRecord()][1])=="Aluminum"&&app.feed.Value>0&&!app.cut.Enabled,"aluminum");
