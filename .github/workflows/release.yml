@@ -4,6 +4,8 @@ on:
     branches: [cam-free-0512-development]
     paths:
       - 'Studio.cs'
+      - 'README.md'
+      - 'RELEASE-0.5.12.md'
       - 'AssemblyInfo.cs'
       - 'installer.iss'
       - 'build.cmd'

@@ -1,4 +1,4 @@
-# MyMiniCNC Studio · Windows 0.5.12 development candidate
+# MyMiniCNC Studio · Windows 0.5.12 public beta
 
 **Public Windows beta / Beta pubblica Windows.**
 
@@ -13,17 +13,17 @@ Zoom with mouse wheel, pan by dragging, double-click or Fit to reset. Green mark
 
 **[Read the complete English tutorial](docs/tutorial-en.md) · [Leggi la guida completa in italiano](docs/tutorial-it.md)**
 
-[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.11/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.11/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
+[Install on Windows (EXE)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.12/MyMiniCNC-Studio-Setup.exe) · [Portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.12/MyMiniCNC-Studio.zip) · [Tutorial IT](https://myminicnc.it/studio-guide.php) · [Tutorial EN](https://myminicnc.it/studio-guide-en.php)
 
 ![MyMiniCNC logo](media/logo.png)
 
-[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.11/MyMiniCNC-Studio.zip)
+[![Download MyMiniCNC Studio for Windows](media/download.svg)](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.12/MyMiniCNC-Studio.zip)
 
 [![MyMiniCNC Studio — animated demo](media/demo.gif)](https://myminicnc.it/index-en.php#studio)
 
 [Watch in English](https://myminicnc.it/studio-en.mp4) · [Guarda in italiano](https://myminicnc.it/studio-it.mp4) · [Video files on GitHub](media/)
 
-[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.11/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
+[Download portable ZIP](https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.12/MyMiniCNC-Studio.zip) | [MyMiniCNC.it](https://myminicnc.it/#studio) | [CNC plans](https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed)
 
 Native C# Windows Forms app. Extract and run MyMiniCNC-Studio.exe on Windows 10/11 with .NET Framework 4.x. No browser or account required. Choose the optional installer or portable ZIP. Unsigned binary. Choose EN in the toolbar. External help links open in your default browser. Build from source using build.cmd on Windows x64. MIT.
 
@@ -84,3 +84,8 @@ Sette posizioni G54: quattro angoli, due centri bordo, centro geometrico. Il mar
 
 ## 0.5.11 · Gerber KiCad
 Supporta macro di pad arrotondati, obround, poligoni, archi multi-quadrante e regioni di rame a contorno chiuso. Geometrie non supportate bloccate; nessun percorso autorizzato se l’isolamento non è verificabile. / Rounded-pad aperture macros, obrounds, polygons, multi-quadrant arcs and closed copper regions. Unsupported geometry or unverifiable isolation blocks export.
+
+
+## 0.5.12 · Anteprima XYZ e ciclo mandrino / XYZ preview and spindle cycle
+Anteprima rotabile con passate effettive e quote Z; nel dry run le profondità obiettivo sono tratteggiate, non movimenti reali. Giallo: isolamento PCB. Rosso spesso: passaggio insufficiente, esportazione bloccata. G54 comune sulle geometrie nominali. Per il rame senza Edge.Cuts, FREE usa l'ingombro del rame. Z libera almeno 5 mm prima di XY, M3/RPM, G4 P10, lavorazione, risalita, M5, M30: nessun ritorno automatico a zero.
+Rotatable XYZ with actual passes and Z levels; dashed target depths in dry run are not actual cuts. Yellow PCB isolation; thick red indicates insufficient clearance, export blocked. Shared nominal G54. Without Edge.Cuts, FREE references copper bounds. Clearance at least 5 mm before XY, M3/RPM, G4 P10, cut, retract, M5, M30; no automatic return to work zero. No full collision simulation or CNC bench verification. Use independent checks and a supervised dry run.
