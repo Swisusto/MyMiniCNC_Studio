@@ -670,6 +670,20 @@ internal static class ImageTraceKernel {
    Check(Outline(Select(b,150,170,false,1),3,3,true).Count==1,"brightness interval");
    bool empty=false;try{Outline(Select(b,1,10,false,1),3,3,true);}catch(FormatException ex){empty=ex.Message=="TRACE_EMPTY";}Check(empty,"trace empty blocked");
   }
+  // Real file decoder coverage: lossless alpha, opaque BMP and lossy JPEG.
+  string folder=Path.Combine(Path.GetTempPath(),"mcnc-trace-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+  try{
+   using(var artwork=new Bitmap(48,32,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
+    using(var g=Graphics.FromImage(artwork)){g.Clear(Color.Transparent);g.FillRectangle(Brushes.Black,5,5,20,20);}
+    string png=Path.Combine(folder,"art.png");artwork.Save(png,System.Drawing.Imaging.ImageFormat.Png);
+    using(var decoded=Load(png)){Check(decoded.Width==48&&decoded.Height==32&&decoded.GetPixel(0,0).A==0&&decoded.GetPixel(10,10).A==255,"PNG decoded alpha preserved");Check(Outline(Select(decoded,0,128,false,1),48,32,true).Count==1,"PNG source contour");}
+    using(var g=Graphics.FromImage(artwork)){g.Clear(Color.White);g.FillEllipse(Brushes.Black,5,5,34,22);}
+    foreach(var fmt in new[]{System.Drawing.Imaging.ImageFormat.Bmp,System.Drawing.Imaging.ImageFormat.Jpeg}){
+     string file=Path.Combine(folder,fmt==System.Drawing.Imaging.ImageFormat.Bmp?"art.bmp":"art.jpg");artwork.Save(file,fmt);
+     using(var decoded=Load(file)){var rr=Outline(Select(decoded,0,128,false,1),48,32,true);Check(decoded.Width==48&&decoded.Height==32&&rr.Count==1&&rr[0].Count>8&&rr[0].First()==rr[0].Last(),"Decoded rounded silhouette "+fmt.ToString());}
+    }
+   }
+  }finally{Directory.Delete(folder,true);}
  }
 }
 
@@ -683,7 +697,7 @@ class Studio:Form {
  CheckBox traceInvert,traceSimplify,traceOverlay;
  Label traceInfo;
  bool Tracing(){return operation.SelectedIndex==1&&imageMode.SelectedIndex==1;}
- void ClearTracePreview(){if(traceMask!=null){traceMask.Dispose();traceMask=null;}traceOutline=null;traceWidth=traceHeight=0;if(traceInfo!=null)traceInfo.Text=L("Disegni ad alto contrasto: i tratti spessi diventano bordi.","High contrast artwork: thick lines become boundaries.");}
+ void ClearTracePreview(){if(traceMask!=null){traceMask.Dispose();traceMask=null;}traceOutline=null;traceWidth=traceHeight=0;if(traceInfo!=null)traceInfo.Text=L("Disegni ad alto contrasto, non fotografie. Trasparenza < 50% esclusa; tratti spessi diventano bordi.","High contrast artwork, not photographs. Alpha below 50% excluded; thick lines become boundaries.");}
  void ClearImage(){if(imageSource!=null){imageSource.Dispose();imageSource=null;}ClearTracePreview();}
  string TraceError(string code){
   switch(code){
@@ -733,7 +747,7 @@ class Studio:Form {
    traceMask=ImageTraceKernel.Preview(mask);
    traceOutline=ImageTraceKernel.Outline(mask,traceWidth,traceHeight,traceSimplify.Checked);
    traceInfo.Text=L("Contorni: ","Boundaries: ")+traceOutline.Count+L(" · isole filtrate: "," · islands filtered: ")+mask.Removed+
-     L("\nTratti spessi = bordi. Alpha < 50% escluso.","\nThick lines = boundaries. Alpha below 50% excluded.");
+     L("\nTratti spessi = bordi. Alpha < 50% escluso. Non adatto alle foto.","\nThick lines = boundaries. Alpha below 50% excluded. Not for photographs.");
    var paths=ImageTraceKernel.Profile(traceOutline,traceProfile.SelectedIndex,traceFilter.SelectedIndex,FreeEffective());
    Generate(paths,traceWidth,traceHeight);
   }catch(Exception ex){canvas.Invalidate();throw new FormatException(TraceError(ex.Message),ex);}
