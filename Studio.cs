@@ -375,7 +375,7 @@ static class FreeCamKernel {
   Check(sample.Items[1].A.Y==-2,"signed/modal Gerber");
   var b=Setup(sample,5);Check(Isolate(b,.08,1,.3).Count==2,"small tool clearance");
   bool denied=false;try{Isolate(b,.3,1,.3);}catch(FormatException){denied=true;}Check(denied,"oversized tool blocked");
-  Check(GapRegions(b,.08,1,.3).Count==0&&GapRegions(b,.3,1,.3).Count>0,"localized named gap");sample.Items.ForEach(f=>f.Net=null);Check(GapRegions(b,.3,1,.3).Count>0,"localized unnamed gap");PreviewCamera.Test();
+  Check(GapRegions(b,.08,1,.3).Count==0&&GapRegions(b,.3,1,.3).Count>0,"localized named gap");sample.Items.ForEach(f=>f.Net=null);Check(GapRegions(b,.3,1,.3).Count>0,"localized unnamed gap");PreviewCamera.Test();OriginFrame.Test();
   Check(Depths(.23,.1,true).Count==3,"multi-depth");
   var gerber=ReadGerber(GerberGeometry.TestGerber);Check(gerber.Items.Count==3&&gerber.Items[0].Shape!=null&&gerber.Items[1].Curve.Count>10&&gerber.Items[2].Shape!=null,"Macro, arc, filled region");var pad=gerber.Items[0].Shape;Check(Math.Abs(pad.Bounds.Width-2)<.005&&Math.Abs(pad.Bounds.Height-1.6)<.005&&!pad.FillContains(new W.Point(.99,.79),.0005,M.ToleranceType.Absolute),"True rounded pad, not bounding box: "+pad.Bounds.ToString()+" corner="+pad.FillContains(new W.Point(.99,.79),.0005,M.ToleranceType.Absolute));
   var board=Setup(gerber,5);Check(Copper(board).GetArea()>15&&Rings(Copper(board)).Count>=3,"Filled region and arc protected in copper");
@@ -401,8 +401,11 @@ internal sealed class PreviewCamera {
  }
  internal PointF Project(double x,double y,double z){
   double a=x*Math.Cos(Yaw)-y*Math.Sin(Yaw),b=x*Math.Sin(Yaw)+y*Math.Cos(Yaw);
-  return new PointF((float)a,(float)(b*Math.Sin(Pitch)-z*Math.Cos(Pitch)));
+  // Screen down is negative world up. Use the same right-handed basis as XY.
+  return new PointF((float)a,(float)(-b*Math.Sin(Pitch)-z*Math.Cos(Pitch)));
  }
+ internal double ViewDepth(double x,double y,double z){double b=x*Math.Sin(Yaw)+y*Math.Cos(Yaw);return -b*Math.Cos(Pitch)+z*Math.Sin(Pitch);}
+ internal void Top(){Zoom=1;Pan=PointF.Empty;Yaw=0;Pitch=Math.PI/2;}
  internal void Attach(Control c,Func<bool> orbit){
   Point last=Point.Empty;MouseButtons down=MouseButtons.None;
   c.MouseEnter+=(o,e)=>{if(c.CanFocus)c.Focus();};
@@ -419,6 +422,35 @@ internal sealed class PreviewCamera {
   cam.Drag(20,30,false);mapped=cam.Map(p,size);if(Math.Abs(mapped.X-p.X-20)>.01||Math.Abs(mapped.Y-p.Y-30)>.01)throw new Exception("Pan");
   var before=cam.Project(3,2,-1);cam.Drag(50,30,true);if(cam.Project(3,2,-1)==before)throw new Exception("Orbit");
   cam.ZoomAt(10000,p,size);if(cam.Zoom!=40)throw new Exception("Zoom clamp");cam.Reset();if(cam.Zoom!=1||cam.Pan!=PointF.Empty)throw new Exception("Fit");
+  cam.Top();var x=cam.Project(1,0,0);var y=cam.Project(0,1,0);var z=cam.Project(0,0,1);
+  if(x.X<.99||Math.Abs(x.Y)>.001||y.Y>-.99||Math.Abs(y.X)>.001||Math.Abs(z.Y)>.001||cam.ViewDepth(0,0,1)<.99)throw new Exception("Top view agrees with XY, +Z toward viewer");
+  cam.Drag(199,-60,true);var screenX=cam.Project(1,0,0);var screenY=cam.Project(0,1,0);var screenZ=cam.Project(0,0,1);
+  double handed=screenX.X*(screenY.Y*cam.ViewDepth(0,0,1)-screenZ.Y*cam.ViewDepth(0,1,0))-screenY.X*(screenX.Y*cam.ViewDepth(0,0,1)-screenZ.Y*cam.ViewDepth(1,0,0))+screenZ.X*(screenX.Y*cam.ViewDepth(0,1,0)-screenY.Y*cam.ViewDepth(1,0,0));
+  if(handed>-.99||handed<-1.01)throw new Exception("Orbit right-handed world, screen down");
+ }
+}
+// Shared G54 overlay: positions are projected from the same world frame as
+// the toolpath. Constant maximum screen length does not imply machine travel.
+internal static class G54Axes {
+ internal static void Plan(Graphics g,Font font,PointF p){Draw(g,font,p,new PointF(p.X+1,p.Y),new PointF(p.X,p.Y-1),p);}
+ internal static void Draw(Graphics g,Font font,PointF p,PointF x,PointF y,PointF z){
+  var directions=new[]{x,y,z};var colors=new[]{Color.FromArgb(255,87,87),Color.FromArgb(120,236,117),Color.FromArgb(82,174,255)};
+  var labels=new[]{"X+","Y+","Z+"};double span=directions.Max(q=>Math.Sqrt((q.X-p.X)*(q.X-p.X)+(q.Y-p.Y)*(q.Y-p.Y)));
+  if(span<1e-8||Single.IsNaN(p.X)||Single.IsInfinity(p.X)||Single.IsNaN(p.Y)||Single.IsInfinity(p.Y))return;
+  var old=g.SmoothingMode;g.SmoothingMode=SmoothingMode.AntiAlias;
+  using(var bg=new SolidBrush(Color.FromArgb(210,17,24,39)))g.FillEllipse(bg,p.X-5,p.Y-5,10,10);
+  using(var dot=new Pen(Color.WhiteSmoke,1))g.DrawEllipse(dot,p.X-4,p.Y-4,8,8);
+  for(int i=0;i<3;i++){
+   float dx=(float)((directions[i].X-p.X)*46/span),dy=(float)((directions[i].Y-p.Y)*46/span);
+   var end=new PointF(p.X+dx,p.Y+dy);
+   using(var halo=new Pen(Color.FromArgb(230,17,24,39),4.3f))using(var pen=new Pen(colors[i],2.1f))using(var brush=new SolidBrush(colors[i])){
+    if(Math.Abs(dx)+Math.Abs(dy)<5){g.FillEllipse(brush,p.X-2.5f,p.Y-2.5f,5,5);end=new PointF(p.X+5,p.Y+14+i*10);}
+    else {g.DrawLine(halo,p,end);pen.EndCap=LineCap.ArrowAnchor;g.DrawLine(pen,p,end);end=new PointF(end.X+(dx<0?-19:3),end.Y+(dy<0?-15:1));}
+    var size=g.MeasureString(labels[i],font);using(var backdrop=new SolidBrush(Color.FromArgb(230,17,24,39)))g.FillRectangle(backdrop,end.X,end.Y,size.Width,size.Height);g.DrawString(labels[i],font,brush,end);
+   }
+  }
+  using(var brush=new SolidBrush(Color.WhiteSmoke))using(var bg=new SolidBrush(Color.FromArgb(225,17,24,39))){var l=new PointF(p.X-30,p.Y+4);g.FillRectangle(bg,l.X,l.Y,30,font.Height+1);g.DrawString("G54",font,brush,l);}
+  g.SmoothingMode=old;
  }
 }
 class NightBox:ComboBox {
@@ -504,6 +536,7 @@ internal static class OriginFrame {
   if(index<0||index>6||double.IsNaN(width)||double.IsNaN(height)||double.IsInfinity(width)||double.IsInfinity(height)||width<0||height<0)throw new FormatException("Invalid G54 workpiece frame");
   return index==6?new W.Point(width/2,height/2):new W.Point(width*(index%3)/2,height*(index/3));
  }
+ internal static void Test(){for(int i=0;i<7;i++){var a=Anchor(i,118,110);var expected=new[]{new W.Point(0,0),new W.Point(59,0),new W.Point(118,0),new W.Point(0,110),new W.Point(59,110),new W.Point(118,110),new W.Point(59,55)};if(a!=expected[i])throw new Exception("G54 anchor "+i);}}
  internal static string[] Names(bool en){return en?new[]{"Lower left","Lower centre","Lower right","Upper left","Upper centre","Upper right","Centre of part"}:new[]{"In basso a sinistra","In basso al centro","In basso a destra","In alto a sinistra","In alto al centro","In alto a destra","Centro del pezzo"};}
 }
 // Original pixel-cell boundary extraction. No raster sampling or centerline inference.
@@ -511,7 +544,7 @@ internal static class OriginFrame {
 // A checkerboard vertex is ambiguous: reject rather than join/split boundaries.
 internal static class ImageTraceKernel {
  internal const int MaxPixels=2000000,MaxEdges=60000,MaxVertices=20000,MaxRings=256;
- internal sealed class Mask {internal int Width,Height,Removed;internal bool[] Cells;}
+ internal sealed class Mask {internal int Width,Height,Removed;internal bool[] Cells;internal bool Refined,RefineFallback;}
  static void Check(bool yes,string code){if(!yes)throw new FormatException(code);}
  static void Budget(Stopwatch sw){Check(sw.ElapsedMilliseconds<4000,"TRACE_LIMIT");}
  internal static Bitmap Load(string file){
@@ -589,7 +622,53 @@ internal static class ImageTraceKernel {
    }
    Check(ring.Count>=4,"TRACE_DIAGONAL");ring.Add(ring[0]);total+=ring.Count;Check(total<=MaxVertices,"TRACE_LIMIT");rings.Add(ring);
   }
-  Check(visited.Count==next.Count,"TRACE_DIAGONAL");return rings;
+  Check(visited.Count==next.Count,"TRACE_DIAGONAL");
+  if(!simplify)return rings;
+  // Recover oblique lines from pixel staircases. Work in physical mm, with
+  // a conservative sub-pixel tolerance, capped at 0.50 mm. Keep a complete
+  // exact boundary fallback if the topology, nesting, or work budget fails.
+  m.Refined=false;m.RefineFallback=false;
+  try{
+   double px=width/w,py=height/h;
+   var refined=rings.Select(q=>Refine(q,px,py,sw)).ToList();
+   if(!refined.Where((q,i)=>q.Count<rings[i].Count).Any())return rings;
+   Check(refined.Sum(q=>q.Count)<=MaxVertices,"TRACE_LIMIT");
+   foreach(var q in refined)SimpleRounded(q,sw);
+   // No ring may change its identity, touch another, or alter nesting.
+   for(int i=0;i<rings.Count;i++)for(int j=i+1;j<rings.Count;j++){
+    Check(InRing(rings[i],rings[j][0])==InRing(refined[i],refined[j][0])&&InRing(rings[j],rings[i][0])==InRing(refined[j],refined[i][0]),"TRACE_OFFSET");
+    var a=refined[i];var b=refined[j];for(int u=1;u<a.Count;u++){for(int v=1;v<b.Count;v++)Check(!SegmentsMeet(a[u-1],a[u],b[v-1],b[v]),"TRACE_OFFSET");if((u&31)==0)Budget(sw);}Budget(sw);
+   }
+   m.Refined=true;return refined;
+  }catch(FormatException){m.RefineFallback=true;return rings;}
+ }
+ // Closed Ramer-Douglas-Peucker split at two well-separated anchors.
+ // Orthogonal corners with both adjacent legs >= 2 source pixels are fixed.
+ // The chord must stay within both the normalized pixel and physical limits.
+ static double DistanceToSegment(double x,double y,double ax,double ay,double bx,double by){
+  double dx=bx-ax,dy=by-ay,d=dx*dx+dy*dy,t=d<1e-20?0:Math.Max(0,Math.Min(1,((x-ax)*dx+(y-ay)*dy)/d));dx=x-ax-t*dx;dy=y-ay-t*dy;return Math.Sqrt(dx*dx+dy*dy);
+ }
+ static List<PointF> Refine(List<PointF> ring,double px,double py,Stopwatch sw){
+  int n=ring.Count-1;if(n<=4)return ring;Budget(sw);
+  const double pixelTol=.90,physicalTol=.50;
+  var anchors=new SortedSet<int>();anchors.Add(0);int far=1;double distance=-1;
+  for(int i=1;i<n;i++){double dx=(ring[i].X-ring[0].X)/px,dy=(ring[i].Y-ring[0].Y)/py,d=dx*dx+dy*dy;if(d>distance){distance=d;far=i;}}
+  anchors.Add(far);
+  for(int i=0;i<n;i++){var a=ring[(i+n-1)%n];var b=ring[i];var c=ring[(i+1)%n];double l1=Math.Abs((b.X-a.X)/px)+Math.Abs((b.Y-a.Y)/py),l2=Math.Abs((c.X-b.X)/px)+Math.Abs((c.Y-b.Y)/py);if(l1>=1.999&&l2>=1.999)anchors.Add(i);}
+  anchors.Add(n);var fixedIndices=anchors.ToArray();var retain=new bool[n+1];foreach(int i in fixedIndices)retain[i]=true;
+  var pending=new Stack<Tuple<int,int>>();for(int i=1;i<fixedIndices.Length;i++)pending.Push(Tuple.Create(fixedIndices[i-1],fixedIndices[i]));
+  long work=0;while(pending.Count>0){
+   var segment=pending.Pop();int a=segment.Item1,b=segment.Item2,k=-1;double max=1;
+   var p=ring[a];var q=ring[b];
+   for(int i=a+1;i<b;i++){
+    var t=ring[i];double e=Math.Max(DistanceToSegment(t.X/px,t.Y/py,p.X/px,p.Y/py,q.X/px,q.Y/py)/pixelTol,DistanceToSegment(t.X,t.Y,p.X,p.Y,q.X,q.Y)/physicalTol);
+    if(e>max){max=e;k=i;}if((++work&4095)==0){Check(work<3000000,"TRACE_LIMIT");Budget(sw);}
+   }
+   if(k>=0){retain[k]=true;pending.Push(Tuple.Create(a,k));pending.Push(Tuple.Create(k,b));}
+  }
+  var result=ring.Where((q,i)=>retain[i]).ToList();
+  Check(result.Count>=4&&result[0]==result.Last()&&result.Take(result.Count-1).Distinct().Count()==result.Count-1&&Area(result)*Area(ring)>0&&Math.Abs(Area(result))>.000001,"TRACE_OFFSET");
+  return result;
  }
  // Original contours cannot intersect (single in/out at every lattice vertex).
  // For compensated profiles we offset each loop separately, preserve its identity,
@@ -676,6 +755,16 @@ internal static class ImageTraceKernel {
    var inside=Profile(nr,1,0,1);var outside=Profile(nr,2,0,1);
    Check(nr.Count==3&&inside.Count==3&&outside.Count==3&&Profile(nr,0,1,1).Count==2&&Profile(nr,0,2,1).Count==1&&inside[0].Max(q=>q.X)<25,"Nested island stays independent, deepest contour first");
   }
+  // Synthetic stair-step pointed logo: long slopes become true diagonal
+  // segments within the declared tolerance; the rectangle and ring tests above
+  // ensure nominal corners, topology, and independent islands remain unchanged.
+  using(var logo=new Bitmap(80,80,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
+   using(var g=Graphics.FromImage(logo)){g.Clear(Color.White);}
+   for(int y=4;y<65;y++){int inset=y<25?0:(y-25)/2;for(int x=20+inset;x<60-inset;x++)logo.SetPixel(x,y,Color.Black);}
+   var mask=Select(logo,0,128,false,1);var exact=Outline(mask,20,20,false);var clean=Outline(mask,20,20,true);
+   Check(mask.Refined&&clean.Count==1&&clean[0].Count<exact[0].Count/4&&clean[0].Zip(clean[0].Skip(1),(a,b)=>Math.Abs(a.X-b.X)>.5&&Math.Abs(a.Y-b.Y)>.5).Any(v=>v),"Pointed logo: real oblique G1 segments replace pixel stairs");
+   Check(clean[0].First()==clean[0].Last()&&Math.Abs(clean[0].Min(v=>v.Y)-exact[0].Min(v=>v.Y))<=.3&&Profile(clean,0,0,1).Count==1,"Pointed logo keeps tip and closed geometry");
+  }
   // Real file decoder coverage: lossless alpha, opaque BMP and lossy JPEG.
   string folder=Path.Combine(Path.GetTempPath(),"mcnc-trace-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
   try{
@@ -736,7 +825,7 @@ class Studio:Form {
   traceLow=Field(L("Luminosità minima","Minimum brightness"),0,0,255,0);traceHigh=Field(L("Luminosità massima","Maximum brightness"),128,0,255,0);
   traceMinimum=Field(L("Min. pixel per isola","Min. pixels per island"),1,1,10000,0);
   traceInvert=new CheckBox{Text=L("Inverte luminosità","Invert brightness"),AutoSize=true,ForeColor=white};
-  traceSimplify=new CheckBox{Text=L("Unisci segmenti allineati","Merge collinear segments"),Checked=true,AutoSize=true,ForeColor=white};
+  traceSimplify=new CheckBox{Text=L("Regolarizza bordi (max 0,50 mm)","Smooth edges (max 0.50 mm)"),Checked=true,AutoSize=true,ForeColor=white};
   side.Controls.Add(traceInvert);side.Controls.Add(traceSimplify);
   SelectBox(traceProfile,L("Profilo sulla linea","Profile on line"),L("Interno al disegno","Inside artwork"),L("Esterno al disegno","Outside artwork"));traceProfile.Width=272;
   SelectBox(traceFilter,L("Tutti i contorni","All boundaries"),L("Solo sagome","Outer shapes only"),L("Solo fori","Holes only"));traceFilter.Width=272;
@@ -762,6 +851,7 @@ class Studio:Form {
    if(!traceImported)traceMask=ImageTraceKernel.Preview(mask);
    traceOutline=ImageTraceKernel.Outline(mask,traceWidth,traceHeight,traceSimplify.Checked);
    traceInfo.Text=L("Contorni: ","Boundaries: ")+traceOutline.Count+L(" · isole filtrate: "," · islands filtered: ")+mask.Removed+
+     (mask.RefineFallback?L(" · contorni esatti (regolarizzazione non sicura)"," · exact boundaries (refinement unsafe)"):mask.Refined?L(" · bordi regolarizzati"," · edges refined"):"")+
      L("\nTratti spessi = bordi. Alpha < 50% escluso. Non adatto alle foto.","\nThick lines = boundaries. Alpha below 50% excluded. Not for photographs.");
    if(!traceImported){stat.Text=L("Immagine pronta: importa i vettori per lavorare.","Artwork ready: import vectors to machine.");canvas.Invalidate();return;}
    var paths=ImageTraceKernel.Profile(traceOutline,traceProfile.SelectedIndex,traceFilter.SelectedIndex,FreeEffective());
@@ -780,14 +870,14 @@ class Studio:Form {
    Need(data!=null&&data.Length>=4&&(data.Length-4)%6==0&&data.Length<=196,"Invalid holding project");
    Need(data[0]>=0&&data[0]<=100&&data[1]>=0&&data[1]<=100&&data[2]>=0&&data[2]<=4&&data[2]==decimal.Truncate(data[2])&&data[3]>=0&&data[3]<4&&data[3]==decimal.Truncate(data[3]),"Invalid holding project values");
    var h=new Holding2D{XMargin=data[0],YMargin=data[1],Mode=(int)data[2],Side=(int)data[3]};
-   for(int i=4;i<data.Length;i+=6){var b=data.Skip(i).Take(6).ToArray();Need(b[0]>=0&&b[0]<=3&&b[0]==decimal.Truncate(b[0])&&b[1]>=0&&b[1]<=480&&b[2]>0&&b[2]<=480&&b[3]>=0&&b[3]<=100&&b[4]>=0&&b[4]<=100&&b[3]+b[4]>0&&b[5]>0&&b[5]<=100,"Invalid declared fixture");h.Boxes.Add(b);}return h;
+   for(int i=4;i<data.Length;i+=6){var b=data.Skip(i).Take(6).ToArray();Need(b[0]>=0&&b[0]<=3&&b[0]==decimal.Truncate(b[0])&&b[1]>=0&&b[1]<=480&&b[2]>0&&b[2]<=480&&b[3]>=0&&b[3]<=100&&b[4]>=0&&b[4]<=100&&b[3]+b[4]>0&&b[5]>=0&&b[5]<=100,"Invalid declared fixture");h.Boxes.Add(b);}return h;
   }
   internal Holding2D Copy(){return new Holding2D{XMargin=XMargin,YMargin=YMargin,Mode=Mode,Side=Side,Boxes=Boxes.Select(b=>(decimal[])b.Clone()).ToList()};}
   internal W.Rect Frame(double w,double h,double x,double y){Need(w>0&&h>0&&w+2*(double)XMargin<=1000&&h+2*(double)YMargin<=1000,"Invalid stock size");return new W.Rect(x-(double)XMargin,y-(double)YMargin,w+2*(double)XMargin,h+2*(double)YMargin);}
   internal W.Rect Box(W.Rect stock,decimal[] b){
    Need(b!=null&&b.Length==6&&b[0]>=0&&b[0]<=3&&b[0]==decimal.Truncate(b[0]),"Invalid fixture side");
    int side=(int)b[0];double p=(double)b[1],w=(double)b[2],inside=(double)b[3],outside=(double)b[4],h=(double)b[5];
-   Need(p>=0&&w>0&&inside>=0&&outside>=0&&inside+outside>0&&h>0&&h<=100&&p+w<=(side<2?stock.Height:stock.Width)+1e-8&&inside<=(side<2?stock.Width:stock.Height)+1e-8,"Fixture does not fit configured stock");
+   Need(p>=0&&w>0&&inside>=0&&outside>=0&&inside+outside>0&&h>=0&&h<=100&&p+w<=(side<2?stock.Height:stock.Width)+1e-8&&inside<=(side<2?stock.Width:stock.Height)+1e-8,"Fixture does not fit configured stock");
    if(side<2)return new W.Rect(side==0?stock.Left-outside:stock.Right-inside,stock.Top+p,outside+inside,w);
    return new W.Rect(stock.Left+p,side==2?stock.Top-outside:stock.Bottom-inside,w,outside+inside);
   }
@@ -821,7 +911,7 @@ class Studio:Form {
    foreach(var b in Boxes){var r=Box(stock,b);var poly=new[]{map(r.TopLeft),map(r.TopRight),map(r.BottomRight),map(r.BottomLeft)};using(var pen=new Pen(color,1.6f))using(var brush=new SolidBrush(Color.FromArgb(95,color))){g.FillPolygon(brush,poly);g.DrawPolygon(pen,poly);}}
   }
   internal static void SelfTest(){var h=new Holding2D{XMargin=5,YMargin=5,Mode=4};h.Boxes.Add(new[]{0M,5M,10M,5M,4M,6M});var r=h.Frame(20,20,-10,-10);var b=h.Box(r,h.Boxes[0]);Need(b.Left==-19&&b.Right==-10&&b.Top==-10,"2D stock-relative fixture and centred G54");
-   Need(h.Hits("G0 X0 Y0\nG1 X-11 Y0\n",r,.5,8),"2D clamp cutting hit");Need(h.Hits("G0 X-22 Y0\nG0 X0 Y0\n",r,.5,5),"2D clamp rapid hit");Need(!h.Hits("G0 X-22 Y0\nG0 X0 Y0\n",r,.5,8),"2D raised rapid clears explicit box");Need(!h.Hits("G0 X0 Y0\nG1 X6 Y0\n",r,.5,5),"2D clamp clearance");Need(Decode(h.Encode()).Boxes.Single().SequenceEqual(h.Boxes.Single()),"Holding config roundtrip");}
+   Need(h.Hits("G0 X0 Y0\nG1 X-11 Y0\n",r,.5,8),"2D clamp cutting hit");Need(h.Hits("G0 X-22 Y0\nG0 X0 Y0\n",r,.5,5),"2D clamp rapid hit");Need(!h.Hits("G0 X-22 Y0\nG0 X0 Y0\n",r,.5,8),"2D raised rapid clears explicit box");Need(!h.Hits("G0 X0 Y0\nG1 X6 Y0\n",r,.5,5),"2D clamp clearance");Need(Decode(h.Encode()).Boxes.Single().SequenceEqual(h.Boxes.Single()),"Holding config roundtrip");h.Boxes[0][5]=0;Need(Decode(h.Encode()).Boxes.Single()[5]==0&&h.Hits("G0 X0 Y0\nG1 X-11 Y0\n",r,.5,8),"Flush fixture keeps cutting guard and exact zero height");}
  }
  Holding2D EditHolding2D(IWin32Window owner,Holding2D old){
   var h=old.Copy();using(var f=new Form{Text=L("Grezzo e fissaggi","Stock and holding"),Size=new Size(480,690),MinimumSize=new Size(455,580),StartPosition=FormStartPosition.CenterParent,BackColor=ink,ForeColor=white,Font=Font}){
@@ -830,11 +920,11 @@ class Studio:Form {
    var mx=number(L("Margine X per lato (mm)","X margin per side (mm)"),h.XMargin,0,100);var my=number(L("Margine Y per lato (mm)","Y margin per side (mm)"),h.YMargin,0,100);
    var mode=new NightBox{Width=400,BackColor=navy,ForeColor=white,DropDownStyle=ComboBoxStyle.DropDownList};mode.Items.AddRange(new[]{L("Non dichiarato","Not declared"),L("Biadesivo","Tape"),L("Morsetti laterali","Side clamps"),L("Morsa","Vise"),L("Staffe / ingombri","Straps / envelopes")});mode.SelectedIndex=h.Mode;flow.Controls.Add(mode);
    var side=new NightBox{Width=400,BackColor=navy,ForeColor=white,DropDownStyle=ComboBoxStyle.DropDownList};side.Items.AddRange(new[]{"−X","+X","−Y","+Y"});side.SelectedIndex=h.Side;flow.Controls.Add(side);
-   var pos=number(L("Posizione lungo il lato","Position along side"),0,0,480);var width=number(L("Larghezza staffa","Clamp width"),10,.1M,480);var inside=number(L("Sporgenza dentro","Inward overlap"),5,0,100);var outside=number(L("Ingombro fuori","Outward reach"),5,0,100);var height=number(L("Altezza sopra grezzo","Height above stock"),5,.1M,100);
-   var list=new ListBox{Width=400,Height=90,BackColor=navy,ForeColor=white};flow.Controls.Add(list);Action refresh=()=>{list.Items.Clear();foreach(var b in h.Boxes)list.Items.Add(side.Items[(int)b[0]]+" · "+b[1]+" / "+b[2]+" mm");};refresh();
+   var pos=number(L("Posizione dal lato minimo (mm)","Position from minimum edge (mm)"),0,0,480);var width=number(L("Larghezza staffa","Clamp width"),10,.1M,480);var inside=number(L("Sporgenza dentro","Inward overlap"),5,0,100);var outside=number(L("Ingombro fuori","Outward reach"),5,0,100);var height=number(L("Altezza sopra grezzo (mm)","Height above stock (mm)"),h.Mode==4?5:0,0,100);
+   var list=new ListBox{Width=400,Height=90,BackColor=navy,ForeColor=white};flow.Controls.Add(list);Action refresh=()=>{list.Items.Clear();foreach(var b in h.Boxes)list.Items.Add(side.Items[(int)b[0]]+" · "+b[1]+" / "+b[2]+" mm · Z+"+b[5]);};refresh();
    var buttons=new FlowLayoutPanel{Width=400,Height=42};buttons.Controls.Add(Btn(L("Aggiungi ingombro","Add envelope"),()=>{Need(h.Boxes.Count<32&&inside.Value+outside.Value>0,L("Controlla numero e sporgenza degli ingombri.","Check envelope count and reach."));h.Boxes.Add(new[]{(decimal)side.SelectedIndex,pos.Value,width.Value,inside.Value,outside.Value,height.Value});refresh();},true));buttons.Controls.Add(Btn(L("Rimuovi","Remove"),()=>{if(list.SelectedIndex>=0){h.Boxes.RemoveAt(list.SelectedIndex);refresh();}},false));flow.Controls.Add(buttons);
    flow.Controls.Add(new Label{Width=400,Height=72,ForeColor=Color.Orange,Text=L("Solo ingombri dichiarati. Verifica fisicamente fissaggi, biadesivo, pinza, posizione iniziale e quote Z. Le frecce non indicano ingombri controllati.","Declared envelopes only. Physically check workholding, tape, holder, start and Z clearance. Arrows are not checked envelopes.")});
-   Action show=()=>{bool visible=mode.SelectedIndex>=2;side.Visible=visible;foreach(var n in new[]{pos,width,inside,outside,height})n.Parent.Visible=visible;buttons.Visible=list.Visible=visible||h.Boxes.Count>0;};mode.SelectedIndexChanged+=(o,e)=>show();show();
+   Action show=()=>{bool visible=mode.SelectedIndex>=2;side.Visible=visible;foreach(var n in new[]{pos,width,inside,outside,height})n.Parent.Visible=visible;buttons.Visible=list.Visible=visible||h.Boxes.Count>0;};mode.SelectedIndexChanged+=(o,e)=>{height.Value=mode.SelectedIndex==4?5:0;show();};show();
    bottom.Controls.Add(Btn(L("Applica","Apply"),()=>{h.XMargin=mx.Value;h.YMargin=my.Value;h.Mode=mode.SelectedIndex;h.Side=side.SelectedIndex;f.DialogResult=DialogResult.OK;f.Close();},true));bottom.Controls.Add(Btn(L("Annulla","Cancel"),()=>f.Close(),false));return f.ShowDialog(owner)==DialogResult.OK?h:old;
   }
  }
@@ -1627,7 +1717,7 @@ class Studio:Form {
   app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.15   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.16   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),ChooseWorkspace,true);top.Controls.Add(workspaceButton);
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -1699,7 +1789,7 @@ class Studio:Form {
   double lx=Math.Min(0,x0),rx=Math.Max(0,x1),ly=Math.Min(0,y0),ry=Math.Max(0,y1);
   W.Rect stock=W.Rect.Empty;if(freeHoldingFrame)try{stock=FreeHoldingFrame();var bounds=freeHolding.Bounds(stock);lx=Math.Min(lx,bounds.Left);rx=Math.Max(rx,bounds.Right);ly=Math.Min(ly,bounds.Top);ry=Math.Max(ry,bounds.Bottom);if(freeHolding.Boxes.Count>0)hiZ=Math.Max(hiZ,freeHolding.Boxes.Max(b=>(double)b[5]));}catch{stock=W.Rect.Empty;}
   var corners=new List<PointF>();foreach(double x in new[]{lx,rx})foreach(double y in new[]{ly,ry})foreach(double z in new[]{loZ,hiZ})corners.Add(previewCamera.Project(x,y,z));
-  float ax=corners.Min(q=>q.X),bx=corners.Max(q=>q.X),ay=corners.Min(q=>q.Y),by=corners.Max(q=>q.Y);double scale=Math.Min((w-52)/Math.Max(.1,bx-ax),(h-104)/Math.Max(.1,by-ay));
+  float ax=corners.Min(q=>q.X),bx=corners.Max(q=>q.X),ay=corners.Min(q=>q.Y),by=corners.Max(q=>q.Y);double scale=Math.Min(Math.Max(1,w-120)/Math.Max(.1,bx-ax),Math.Max(1,h-156)/Math.Max(.1,by-ay));
   Func<double,double,double,PointF> map=(x,y,z)=>{var q=previewCamera.Project(x,y,z);return previewCamera.Map(new PointF((float)(w/2+(q.X-(ax+bx)/2)*scale),(float)(h/2+(q.Y-(ay+by)/2)*scale)),canvas.ClientSize);};
   Func<Pt,PointF> to=p=>map(p.x,p.y,p.z);
   if(!stock.IsEmpty)freeHolding.Draw(g,stock,q=>map(q.X,q.Y,0),freeHoldingHit);
@@ -1708,7 +1798,7 @@ class Studio:Form {
   using(var cutPen=new Pen(PreviewCutColor(),1.5f))using(var rapidPen=new Pen(Color.FromArgb(115,132,151,179),1){DashStyle=DashStyle.Dash})using(var zp=new Pen(Color.Orange,1.3f)){
    for(int i=1;i<=seek.Value&&i<pts.Count;i++){var a=pts[i-1];var b=pts[i];if(b.rapid&&!rapids.Checked)continue;g.DrawLine(b.rapid||!cut.Checked&&output!=""?rapidPen:a.z!=b.z?zp:cutPen,to(a),to(b));}
   }
-  var zero=map(0,0,0);using(var p=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(p,zero.X-5,zero.Y-5,10,10);g.DrawLine(p,zero,map(0,0,hiZ));}g.DrawString("G54",Font,Brushes.DeepSkyBlue,zero.X+6,zero.Y+4);
+  G54Axes.Draw(g,Font,map(0,0,0),map(1,0,0),map(0,1,0),map(0,0,1));
   using(var bg=new SolidBrush(ink))g.FillRectangle(bg,0,0,w,48);
   using(var b=new SolidBrush(white)){g.DrawString(freePlannedDepths.Count>0?(freeCopperRings.Count>0?L("Verde tratteggiato: taglio teorico · grigio: prova a vuoto","Dotted green: planned cut · grey: dry run"):L("Verde tratteggiato: taglio teorico · grigio: programma a vuoto","Dotted green: planned cut · grey: actual dry run")):(freeCopperRings.Count>0?L("Verde: isolamento · ambra: Z · grigio: rapido","Green: isolation · amber: Z · grey: rapid"):L("Verde: percorso · ambra: movimento Z · grigio: rapido","Green: path · amber: Z motion · grey: rapid")),Font,b,10,8);
   g.DrawString(L("Z minima programma: ","Program Z minimum: ")+F(pts.Skip(1).Min(p=>p.z))+" mm"+(freePlannedDepths.Count>0?L(" | Z obiettivo: "," | Target Z: ")+F(loZ)+" mm":""),Font,b,10,28);}
@@ -1726,7 +1816,7 @@ class Studio:Form {
  if(traceView){lx=Math.Min(lx,-traceOrigin.X);rx=Math.Max(rx,traceWidth-traceOrigin.X);ly=Math.Min(ly,-traceOrigin.Y);ry=Math.Max(ry,traceHeight-traceOrigin.Y);}
  W.Rect stock=W.Rect.Empty;if(freeHoldingFrame&&!traceView)try{stock=FreeHoldingFrame();var bounds=freeHolding.Bounds(stock);lx=Math.Min(lx,bounds.Left);rx=Math.Max(rx,bounds.Right);ly=Math.Min(ly,bounds.Top);ry=Math.Max(ry,bounds.Bottom);}catch{stock=W.Rect.Empty;}
  if(Double.IsInfinity(lx)||Double.IsInfinity(rx))return;
- double centerY=pts.Count>=2||traceView?(h+48)/2.0:h/2.0;double k=Math.Min((w-48)/Math.Max(.001,rx-lx),Math.Max(1,h-(pts.Count>=2||traceView?108:60))/Math.Max(.001,ry-ly));
+ double centerY=pts.Count>=2||traceView?(h+48)/2.0:h/2.0;double k=Math.Min(Math.Max(1,w-120)/Math.Max(.001,rx-lx),Math.Max(1,h-(pts.Count>=2||traceView?156:120))/Math.Max(.001,ry-ly));
  Func<double,double,PointF> map=(x,y)=>previewCamera.Map(new PointF((float)(w/2+(x-(rx+lx)/2)*k),(float)(centerY-(y-(ry+ly)/2)*k)),canvas.ClientSize);
  Func<Pt,PointF> to=p=>map(p.x,p.y);
  if(!stock.IsEmpty)freeHolding.Draw(g,stock,q=>map(q.X,q.Y),freeHoldingHit);
@@ -1742,7 +1832,7 @@ class Studio:Form {
  using(var labelBack=new SolidBrush(ink))g.FillRectangle(labelBack,0,0,w,48);
  using(var brush=new SolidBrush(white))g.DrawString(L("Rotella: zoom · trascina: sposta · doppio clic: adatta","Wheel: zoom · drag: pan · double-click: fit"),Font,brush,10,8);
  if(pts.Count>=2)using(var brush=new SolidBrush(PreviewCutColor()))g.DrawString(traceView?L("Tratteggiato: ricalco · linea: percorso","Dashed: trace · solid: toolpath"):freeCopperRings.Count>0?L("Verde: isolamento · non verifica collisioni","Green: isolation · not collision verification"):L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
- var zero=map(0,0);if(zero.X>=0&&zero.X<=w&&zero.Y>=48&&zero.Y<=h){using(var pen=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(pen,zero.X-5,zero.Y-5,10,10);g.DrawLine(pen,zero.X-8,zero.Y,zero.X+8,zero.Y);g.DrawLine(pen,zero.X,zero.Y-8,zero.X,zero.Y+8);}g.DrawString("G54",Font,Brushes.DeepSkyBlue,Math.Max(0,Math.Min(w-46,zero.X+8)),Math.Max(48,Math.Min(h-22,zero.Y-18)));}
+ var zero=map(0,0);if(zero.X>=0&&zero.X<=w&&zero.Y>=48&&zero.Y<=h)G54Axes.Plan(g,Font,zero);
  if(pts.Count<2){if(traceView&&traceOutline!=null){g.DrawString(L("Importa vettori per iniziare la lavorazione","Import vectors to start machining"),Font,Brushes.White,10,28);return;}using(var brush=new SolidBrush(Color.OrangeRed))g.DrawString(freeGapRings.Count>0?L("Rosso: passaggio insufficiente · esportazione bloccata","Red: insufficient clearance · export blocked"):L("Percorso bloccato · nessuna zona localizzata","Path blocked · no localized region"),Font,brush,10,28);return;}
  double drawScale=k*previewCamera.Zoom;
  g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -2010,6 +2100,8 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.SelectRecord(app.builtInCount);app.depth.Value=.23M;app.step.Value=.1M;app.approved.Checked=true;app.cut.Checked=true;app.FreePreviewNow(true);
  Need(app.output.Contains("Z-0.1")&&app.output.Contains("Z-0.23")&&VerifyCycle(app.output,true,F((double)app.safe.Value),app.rpm.Value),"trace real cut verified spindle cycle and pass depths");
  app.cut.Checked=false;app.approved.Checked=false;app.traceFilter.SelectedIndex=1;app.FreePreviewNow(true);Need(app.output!=""&&app.traceMask==null&&app.traceImported,"filtered imported path without preparation overlay");app.workOrigin.SelectedIndex=0;
+ app.ClearImage();app.imageSource=new Bitmap(80,80,System.Drawing.Imaging.PixelFormat.Format32bppArgb);using(var gg=Graphics.FromImage(app.imageSource))gg.Clear(Color.White);for(int yy=4;yy<65;yy++){int inset=yy<25?0:(yy-25)/2;for(int xx=20+inset;xx<60-inset;xx++)app.imageSource.SetPixel(xx,yy,Color.Black);}
+ app.width.Value=20;app.traceFilter.SelectedIndex=0;app.TraceVisibility();app.FreeAutoStart(1);app.ImportTrace();Need(app.save.Enabled&&app.pts.Zip(app.pts.Skip(1),(a1,b1)=>!b1.rapid&&Math.Abs(a1.x-b1.x)>.5&&Math.Abs(a1.y-b1.y)>.5).Any(v=>v),"Smoothed logo toolpath has real diagonal moves");app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save("preview-trace-diagonal-"+label+".png");}
  app.FreeAutoStop();app.width.Value=80;
  app.operation.SelectedIndex=0;app.SelectRecord(app.builtInCount);app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.approved.Checked=true;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
  Need(app.output.Replace("\r\n","\n").Contains("G0 Z5\nM3 S10000\nG4 P10\n")&&app.output.Replace("\r\n","\n").EndsWith("G0 Z5\nM5\nM30\n"),"real spindle cycle");
