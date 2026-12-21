@@ -444,7 +444,7 @@ internal static class G54Axes {
    float dx=(float)((directions[i].X-p.X)*46/span),dy=(float)((directions[i].Y-p.Y)*46/span);
    var end=new PointF(p.X+dx,p.Y+dy);
    using(var halo=new Pen(Color.FromArgb(230,17,24,39),4.3f))using(var pen=new Pen(colors[i],2.1f))using(var brush=new SolidBrush(colors[i])){
-    if(Math.Abs(dx)+Math.Abs(dy)<5){g.FillEllipse(brush,p.X-2.5f,p.Y-2.5f,5,5);end=new PointF(p.X+5,p.Y+14+i*10);}
+    if(Math.Abs(dx)+Math.Abs(dy)<5){g.FillEllipse(brush,p.X-2.5f,p.Y-2.5f,5,5);end=new PointF(p.X+6,p.Y+14);}
     else {g.DrawLine(halo,p,end);pen.EndCap=LineCap.ArrowAnchor;g.DrawLine(pen,p,end);end=new PointF(end.X+(dx<0?-19:3),end.Y+(dy<0?-15:1));}
     var size=g.MeasureString(labels[i],font);using(var backdrop=new SolidBrush(Color.FromArgb(230,17,24,39)))g.FillRectangle(backdrop,end.X,end.Y,size.Width,size.Height);g.DrawString(labels[i],font,brush,end);
    }
@@ -906,7 +906,7 @@ class Studio:Form {
   internal void Draw(Graphics g,W.Rect stock,Func<W.Point,PointF> map,bool collision){
    var p=new[]{new W.Point(stock.Left,stock.Top),new W.Point(stock.Right,stock.Top),new W.Point(stock.Right,stock.Bottom),new W.Point(stock.Left,stock.Bottom)};
    using(var pen=new Pen(Color.Gold,1.3f))using(var brush=new SolidBrush(Color.FromArgb(32,Color.Gold))){g.FillPolygon(brush,p.Select(map).ToArray());g.DrawPolygon(pen,p.Select(map).ToArray());}
-   if(Mode==2||Mode==3){using(var pen=new Pen(Color.DeepSkyBlue,2){EndCap=LineCap.ArrowAnchor}){Action<int> draw=k=>{var a=k==0?new W.Point(stock.Left,stock.Top+stock.Height/2):k==1?new W.Point(stock.Right,stock.Top+stock.Height/2):k==2?new W.Point(stock.Left+stock.Width/2,stock.Top):new W.Point(stock.Left+stock.Width/2,stock.Bottom);var b=map(a);g.DrawLine(pen,new PointF(b.X+(k==0?-18:k==1?18:0),b.Y+(k==2?18:k==3?-18:0)),b);};draw(Side);if(Mode==3)draw(Side^1);}}
+   if(Mode==2||Mode==3){using(var pen=new Pen(Color.DeepSkyBlue,2){EndCap=LineCap.ArrowAnchor}){Action<int> draw=k=>{var a=k==0?new W.Point(stock.Left,stock.Top+stock.Height/2):k==1?new W.Point(stock.Right,stock.Top+stock.Height/2):k==2?new W.Point(stock.Left+stock.Width/2,stock.Top):new W.Point(stock.Left+stock.Width/2,stock.Bottom);var b=map(a);var q=map(new W.Point(a.X+(k==0?-1:k==1?1:0),a.Y+(k==2?-1:k==3?1:0)));double d=Math.Sqrt((q.X-b.X)*(q.X-b.X)+(q.Y-b.Y)*(q.Y-b.Y));if(d>.00001)g.DrawLine(pen,new PointF((float)(b.X+(q.X-b.X)*18/d),(float)(b.Y+(q.Y-b.Y)*18/d)),b);};draw(Side);if(Mode==3)draw(Side^1);}}
    Color color=collision?Color.OrangeRed:Color.DeepSkyBlue;
    foreach(var b in Boxes){var r=Box(stock,b);var poly=new[]{map(r.TopLeft),map(r.TopRight),map(r.BottomRight),map(r.BottomLeft)};using(var pen=new Pen(color,1.6f))using(var brush=new SolidBrush(Color.FromArgb(95,color))){g.FillPolygon(brush,poly);g.DrawPolygon(pen,poly);}}
   }
@@ -1789,7 +1789,7 @@ class Studio:Form {
   double lx=Math.Min(0,x0),rx=Math.Max(0,x1),ly=Math.Min(0,y0),ry=Math.Max(0,y1);
   W.Rect stock=W.Rect.Empty;if(freeHoldingFrame)try{stock=FreeHoldingFrame();var bounds=freeHolding.Bounds(stock);lx=Math.Min(lx,bounds.Left);rx=Math.Max(rx,bounds.Right);ly=Math.Min(ly,bounds.Top);ry=Math.Max(ry,bounds.Bottom);if(freeHolding.Boxes.Count>0)hiZ=Math.Max(hiZ,freeHolding.Boxes.Max(b=>(double)b[5]));}catch{stock=W.Rect.Empty;}
   var corners=new List<PointF>();foreach(double x in new[]{lx,rx})foreach(double y in new[]{ly,ry})foreach(double z in new[]{loZ,hiZ})corners.Add(previewCamera.Project(x,y,z));
-  float ax=corners.Min(q=>q.X),bx=corners.Max(q=>q.X),ay=corners.Min(q=>q.Y),by=corners.Max(q=>q.Y);double scale=Math.Min(Math.Max(1,w-120)/Math.Max(.1,bx-ax),Math.Max(1,h-156)/Math.Max(.1,by-ay));
+  float ax=corners.Min(q=>q.X),bx=corners.Max(q=>q.X),ay=corners.Min(q=>q.Y),by=corners.Max(q=>q.Y);double scale=Math.Min(Math.Max(1,w-100)/Math.Max(.1,bx-ax),Math.Max(1,h-128)/Math.Max(.1,by-ay));
   Func<double,double,double,PointF> map=(x,y,z)=>{var q=previewCamera.Project(x,y,z);return previewCamera.Map(new PointF((float)(w/2+(q.X-(ax+bx)/2)*scale),(float)(h/2+(q.Y-(ay+by)/2)*scale)),canvas.ClientSize);};
   Func<Pt,PointF> to=p=>map(p.x,p.y,p.z);
   if(!stock.IsEmpty)freeHolding.Draw(g,stock,q=>map(q.X,q.Y,0),freeHoldingHit);
@@ -1816,7 +1816,7 @@ class Studio:Form {
  if(traceView){lx=Math.Min(lx,-traceOrigin.X);rx=Math.Max(rx,traceWidth-traceOrigin.X);ly=Math.Min(ly,-traceOrigin.Y);ry=Math.Max(ry,traceHeight-traceOrigin.Y);}
  W.Rect stock=W.Rect.Empty;if(freeHoldingFrame&&!traceView)try{stock=FreeHoldingFrame();var bounds=freeHolding.Bounds(stock);lx=Math.Min(lx,bounds.Left);rx=Math.Max(rx,bounds.Right);ly=Math.Min(ly,bounds.Top);ry=Math.Max(ry,bounds.Bottom);}catch{stock=W.Rect.Empty;}
  if(Double.IsInfinity(lx)||Double.IsInfinity(rx))return;
- double centerY=pts.Count>=2||traceView?(h+48)/2.0:h/2.0;double k=Math.Min(Math.Max(1,w-120)/Math.Max(.001,rx-lx),Math.Max(1,h-(pts.Count>=2||traceView?156:120))/Math.Max(.001,ry-ly));
+ double centerY=pts.Count>=2||traceView?(h+48)/2.0:h/2.0;double k=Math.Min(Math.Max(1,w-100)/Math.Max(.001,rx-lx),Math.Max(1,h-(pts.Count>=2||traceView?128:92))/Math.Max(.001,ry-ly));
  Func<double,double,PointF> map=(x,y)=>previewCamera.Map(new PointF((float)(w/2+(x-(rx+lx)/2)*k),(float)(centerY-(y-(ry+ly)/2)*k)),canvas.ClientSize);
  Func<Pt,PointF> to=p=>map(p.x,p.y);
  if(!stock.IsEmpty)freeHolding.Draw(g,stock,q=>map(q.X,q.Y),freeHoldingHit);
