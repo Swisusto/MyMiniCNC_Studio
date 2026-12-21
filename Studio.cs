@@ -520,7 +520,7 @@ internal static class ImageTraceKernel {
    Check(img.RawFormat.Guid==System.Drawing.Imaging.ImageFormat.Png.Guid||
     img.RawFormat.Guid==System.Drawing.Imaging.ImageFormat.Jpeg.Guid||
     img.RawFormat.Guid==System.Drawing.Imaging.ImageFormat.Bmp.Guid,"TRACE_FILE");
-   // The unchanged raster mode still supports larger images. Cached decoding has
+   // Bound source decoding separately from vector mask processing. Cached decoding has
    // its own explicit memory bound, independent of the smaller trace limit.
    Check(img.Width>0&&img.Height>0&&(long)img.Width*img.Height<=16000000,"TRACE_IMAGE_SIZE");
    var bmp=new Bitmap(img.Width,img.Height,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -694,17 +694,18 @@ internal static class ImageTraceKernel {
 }
 
 class Studio:Form {
- // Image trace remains a mode of existing CNC image engraving.
+ // Prepare vector artwork before toolpath generation; source and mask never appear in machining view.
  Bitmap imageSource,traceMask;
  List<List<PointF>> traceOutline;
  double traceWidth,traceHeight;
- ComboBox imageMode=new NightBox(),traceProfile=new NightBox(),traceFilter=new NightBox(),traceBackground=new NightBox();
+ bool traceImported; Button traceImport,traceEdit;
+ ComboBox traceProfile=new NightBox(),traceFilter=new NightBox(),traceBackground=new NightBox();
  NumericUpDown traceLow,traceHigh,traceMinimum;
  CheckBox traceInvert,traceSimplify,traceOverlay;
  Label traceInfo;
- bool Tracing(){return operation.SelectedIndex==1&&imageMode.SelectedIndex==1;}
+ bool Tracing(){return operation.SelectedIndex==1;}
  void ClearTracePreview(){if(traceMask!=null){traceMask.Dispose();traceMask=null;}traceOutline=null;traceWidth=traceHeight=0;if(traceInfo!=null)traceInfo.Text=L("Disegni ad alto contrasto, non fotografie. Trasparenza < 50% esclusa; tratti spessi diventano bordi.","High contrast artwork, not photographs. Alpha below 50% excluded; thick lines become boundaries.");}
- void ClearImage(){if(imageSource!=null){imageSource.Dispose();imageSource=null;}ClearTracePreview();}
+ void ClearImage(){traceImported=false;if(imageSource!=null){imageSource.Dispose();imageSource=null;}ClearTracePreview();if(traceImport!=null)TraceVisibility();}
  string TraceError(string code){
   switch(code){
    case "TRACE_FILE":return L("Formato o file non valido (PNG, JPEG, BMP; massimo 16 MB).","Invalid format or file (PNG, JPEG, BMP; 16 MB max).");
@@ -719,12 +720,19 @@ class Studio:Form {
   }
  }
  void TraceVisibility(){
-  bool image=operation.SelectedIndex==1,trace=Tracing();imageMode.Visible=image;
-  foreach(Control c in new Control[]{traceProfile,traceFilter,traceBackground,traceLow.Parent,traceHigh.Parent,traceMinimum.Parent,traceInvert,traceSimplify,traceOverlay,traceInfo})c.Visible=trace;
-  spacing.Parent.Visible=threshold.Parent.Visible=(image&&!trace)||(operation.SelectedIndex==0&&strategy.SelectedIndex==3);
+  bool image=Tracing(),prepare=image&&!traceImported&&imageSource!=null;
+  foreach(Control c in new Control[]{traceBackground,traceLow.Parent,traceHigh.Parent,traceMinimum.Parent,traceInvert,traceSimplify,traceOverlay,traceInfo,traceImport})c.Visible=prepare;
+  foreach(Control c in new Control[]{traceProfile,traceFilter,traceEdit})c.Visible=image&&traceImported;
+  spacing.Parent.Visible=threshold.Parent.Visible=operation.SelectedIndex==0&&strategy.SelectedIndex==3;
  }
+ void ImportTrace(){
+  Need(Tracing()&&imageSource!=null,L("Carica prima un'immagine.","Load an image first."));
+  InvalidateApproval();ResetPath();traceImported=false;RebuildImage();
+  Need(traceOutline!=null&&traceOutline.Count>0,L("Nessun contorno da importare.","No boundaries to import."));
+  traceImported=true;TraceVisibility();FreePreviewNow(true);
+ }
+ void EditTrace(){traceImported=false;InvalidateApproval();ResetPath();TraceVisibility();FreePreviewNow(true);}
  void SetupImageTrace(){
-  SelectBox(imageMode,L("Incisione raster","Raster engraving"),L("Ricalco vettoriale","Vector trace"));imageMode.Width=272;
   traceLow=Field(L("Luminosità minima","Minimum brightness"),0,0,255,0);traceHigh=Field(L("Luminosità massima","Maximum brightness"),128,0,255,0);
   traceMinimum=Field(L("Min. pixel per isola","Min. pixels per island"),1,1,10000,0);
   traceInvert=new CheckBox{Text=L("Inverte luminosità","Invert brightness"),AutoSize=true,ForeColor=white};
@@ -735,8 +743,9 @@ class Studio:Form {
   SelectBox(traceBackground,L("Sfondo: maschera","Background: mask"),L("Sfondo: originale","Background: original"),L("Sfondo: nessuno","Background: none"));traceBackground.Width=272;
   traceOverlay=new CheckBox{Text=L("Mostra contorni del ricalco","Show traced boundaries"),Checked=true,AutoSize=true,ForeColor=white};side.Controls.Add(traceOverlay);
   traceInfo=new Label{Width=272,Height=88,ForeColor=white,Text=L("Disegni ad alto contrasto, non fotografie. Trasparenza < 50% esclusa; tratti spessi diventano bordi.","High contrast artwork, not photographs. Alpha below 50% excluded; thick lines become boundaries.")};side.Controls.Add(traceInfo);
+  traceImport=Btn(L("Importa vettori","Import vectors"),ImportTrace,true);traceImport.Width=272;side.Controls.Add(traceImport);
+  traceEdit=Btn(L("Modifica immagine","Edit image"),EditTrace,false);traceEdit.Width=272;side.Controls.Add(traceEdit);
   Action changed=()=>{ClearTracePreview();InvalidateApproval();ResetPath();};
-  imageMode.SelectedIndexChanged+=(o,e)=>{TraceVisibility();changed();};
   foreach(var n in new[]{traceLow,traceHigh,traceMinimum})n.ValueChanged+=(o,e)=>changed();
   foreach(var c in new[]{traceProfile,traceFilter})c.SelectedIndexChanged+=(o,e)=>changed();
   traceInvert.CheckedChanged+=(o,e)=>changed();traceSimplify.CheckedChanged+=(o,e)=>changed();
@@ -746,14 +755,15 @@ class Studio:Form {
  void RebuildImage(){
   Need(imageSource!=null,L("Carica un'immagine.","Load an image."));
   ClearTracePreview();
-  if(!Tracing()){Raster(imageSource);return;}
+  Need(Tracing(),L("Seleziona ricalco immagini.","Select image tracing."));
   traceWidth=(double)width.Value;traceHeight=lockAspect.Checked?traceWidth*imageSource.Height/imageSource.Width:(double)engravingHeight.Value;
   try{
    var mask=ImageTraceKernel.Select(imageSource,(int)traceLow.Value,(int)traceHigh.Value,traceInvert.Checked,(int)traceMinimum.Value);
-   traceMask=ImageTraceKernel.Preview(mask);
+   if(!traceImported)traceMask=ImageTraceKernel.Preview(mask);
    traceOutline=ImageTraceKernel.Outline(mask,traceWidth,traceHeight,traceSimplify.Checked);
    traceInfo.Text=L("Contorni: ","Boundaries: ")+traceOutline.Count+L(" · isole filtrate: "," · islands filtered: ")+mask.Removed+
      L("\nTratti spessi = bordi. Alpha < 50% escluso. Non adatto alle foto.","\nThick lines = boundaries. Alpha below 50% excluded. Not for photographs.");
+   if(!traceImported){stat.Text=L("Immagine pronta: importa i vettori per lavorare.","Artwork ready: import vectors to machine.");canvas.Invalidate();return;}
    var paths=ImageTraceKernel.Profile(traceOutline,traceProfile.SelectedIndex,traceFilter.SelectedIndex,FreeEffective());
    Generate(paths,traceWidth,traceHeight);
   }catch(Exception ex){canvas.Invalidate();throw new FormatException(TraceError(ex.Message),ex);}
@@ -800,10 +810,10 @@ class Studio:Form {
  // These dimensions describe a demo, not a machine or material recommendation.
  if(job==0){strategy.SelectedIndex=0;loops.SelectedIndex=0;words.Text="MyMiniCNC";width.Value=60;TextPath();}
  else if(job==1){
- imageMode.SelectedIndex=0;width.Value=40;spacing.Value=.25M;threshold.Value=150;
- using(var image=new Bitmap(240,120)){
- using(var g=Graphics.FromImage(image)){g.Clear(Color.White);g.FillRectangle(Brushes.Black,20,20,70,80);g.FillEllipse(Brushes.Black,130,20,80,80);}
- Raster(image);}
+ width.Value=40;traceLow.Value=0;traceHigh.Value=150;traceProfile.SelectedIndex=0;traceFilter.SelectedIndex=0;
+ ClearImage();imageSource=new Bitmap(240,120);
+ using(var g=Graphics.FromImage(imageSource)){g.Clear(Color.White);g.FillRectangle(Brushes.Black,20,20,70,80);g.FillEllipse(Brushes.Black,130,20,80,80);}
+ FreeAutoStart(1);ImportTrace();
  }
  else if(job==2)Board(Example);
  else{shape.SelectedIndex=0;offset.SelectedIndex=0;width.Value=40;high.Value=25;Contour();}
@@ -883,7 +893,7 @@ class Studio:Form {
  if(page==0){
  details.Text=new[]{
  L("Testo: scritte dai font Windows, tutti i bordi o solo sagome/fori.","Text: Windows font outlines, all edges or just outlines/holes."),
- L("Immagine: incisione a righe da file PNG, JPEG o BMP.","Image: raster engraving from PNG, JPEG or BMP."),
+ L("Immagine: prepara e importa vettori da PNG, JPEG o BMP.","Image: prepare and import vectors from PNG, JPEG or BMP."),
  L("PCB: isolamento da un sottoinsieme di Gerber con origine normalizzata. Controlla il risultato con KiCad.","PCB: isolation from a Gerber subset with normalized origin. Cross-check with KiCad."),
  L("Contorni: rettangoli o cerchi con compensazione interna/esterna.","Contours: rectangles or circles with inside/outside compensation.")}[Job];
  }else if(page==1){
@@ -905,12 +915,13 @@ class Studio:Form {
  var tb=c as TextBox;if(tb!=null)tb.BorderStyle=BorderStyle.FixedSingle;}
  void SelectBox(ComboBox c,params string[] items){Dark(c);c.Items.AddRange(items);if(items.Length>0)c.SelectedIndex=0;side.Controls.Add(c);}
  void InitTools(){
- Title(L("01   OPÉRAZIONE","01   OPERATION").Replace("É","E"));
- SelectBox(operation,L("Incisione lettere","Text engraving"),L("Incisione immagini","Image engraving"),"PCB · Gerber",L("Fresatura contorni","Contour milling"));operation.Visible=false;SelectBox(cncOperation,L("Incisione lettere","Text engraving"),L("Incisione immagini","Image engraving"),L("Fresatura contorni","Contour milling"));cncOperation.SelectedIndexChanged+=(o,e)=>{if(!syncingWorkspace&&cncOperation.SelectedIndex>=0)operation.SelectedIndex=cncOperation.SelectedIndex==2?3:cncOperation.SelectedIndex;};
- Title(L("02   MATERIALE E UTENSILE","02   MATERIAL & TOOL"));SelectBox(materials);SelectBox(tools);
+ var opTitle=Title(L("02   OPERAZIONE","02   OPERATION"));
+ SelectBox(operation,L("Incisione lettere","Text engraving"),L("Ricalco immagini","Image tracing"),"PCB · Gerber",L("Fresatura contorni","Contour milling"));operation.Visible=false;SelectBox(cncOperation,L("Incisione lettere","Text engraving"),L("Ricalco immagini","Image tracing"),L("Fresatura contorni","Contour milling"));cncOperation.SelectedIndexChanged+=(o,e)=>{if(!syncingWorkspace&&cncOperation.SelectedIndex>=0)operation.SelectedIndex=cncOperation.SelectedIndex==2?3:cncOperation.SelectedIndex;};
+ var toolTitle=Title(L("01   MATERIALE E UTENSILE","01   MATERIAL & TOOL"));SelectBox(materials);SelectBox(tools);
  profileStatus=Title("");profileStatus.Height=38;profileStatus.Font=new Font(Font.FontFamily,9);
  var bar=new FlowLayoutPanel{Height=44,Width=278};
  bar.Controls.Add(Btn(L("Gestisci utensili","Manage tools"),Manage,false));side.Controls.Add(bar);
+ side.Controls.SetChildIndex(toolTitle,side.Controls.GetChildIndex(opTitle));side.Controls.SetChildIndex(materials,side.Controls.GetChildIndex(opTitle));side.Controls.SetChildIndex(tools,side.Controls.GetChildIndex(opTitle));side.Controls.SetChildIndex(bar,side.Controls.GetChildIndex(opTitle));
  hint=Title("");hint.Height=40;hint.Font=new Font("Segoe UI",9);
  diam=Field(L("Ø effettivo mm","Effective Ø mm"),1,.05M,25,3);
  rpm=Field("RPM",0,0,100000,0);teeth=Field(L("Taglienti","Flutes"),1,1,20,0);chip=Field(L("mm / dente","mm / tooth"),0,0,2,4);chip.Increment=.0001M;
@@ -1019,7 +1030,7 @@ class Studio:Form {
   Need(ValidToolRecord(r),"Tool geometry");return r;
  }
  int NextToolId(){return Math.Max(0,records.Select(ToolId).DefaultIfEmpty(0).Max())+1;}
- string ToolTypeLabel(string t){return t=="Vbit"?L("Conica V-bit","Conical V-bit"):t=="Drill"?L("Punta foratura","Drill bit"):t=="Ball"?L("Sferica","Ball nose"):t=="Tapered"?L("Conica","Tapered"):t=="PCB"?L("Incisore PCB","PCB engraver"):L("Cilindrica","Flat end mill");}
+ string ToolTypeLabel(string t){return t=="Vbit"?L("Conica V-bit / incisione","V-bit / engraving"):t=="Drill"?L("Foratura · punta","Drilling · drill bit"):t=="Ball"?L("Rilievi · sferica","Relief · ball nose"):t=="Tapered"?L("Conica","Tapered"):t=="PCB"?L("Incisore PCB","PCB engraver"):L("Fresatura · cilindrica","Milling · flat end mill");}
  // Draw original line-art cutter silhouettes; dimensions are labels, not metrology.
  static void DrawToolShape(Graphics g,Rectangle bounds,string type,Color color){
   g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -1118,9 +1129,9 @@ class Studio:Form {
      idLabel.Text=idx<builtInCount?L("Nuovo / copia DEMO","New / DEMO copy"):(ToolId(r)==0?L("Profilo precedente · assegna ID al salvataggio","Legacy profile · ID assigned on save"):"T"+ToolId(r).ToString("D3"));
     }finally{filling=false;}preview();};
    Action<int> populate=idx=>{
-    filling=true;try{list.BeginUpdate();list.Items.Clear();string q=search.Text.Trim();
+    filling=true;try{list.BeginUpdate();list.Items.Clear();list.Groups.Clear();foreach(var kind in ToolKinds)list.Groups.Add(new ListViewGroup(kind,ToolTypeLabel(kind)));string q=search.Text.Trim();
      for(int i=0;i<records.Count;i++){var r=records[i];string desc=r[0]+" "+MaterialLabel(MaterialKey(r[1]))+" "+ToolTypeLabel(ToolType(r));if(q.Length>0&&desc.IndexOf(q,StringComparison.CurrentCultureIgnoreCase)<0)continue;
-      var item=new ListViewItem(i<builtInCount?"DEMO":ToolId(r)==0?"—":"T"+ToolId(r).ToString("D3"));item.Tag=i;item.ToolTipText=r[0]+" · "+MaterialLabel(MaterialKey(r[1]))+" · "+ToolTypeLabel(ToolType(r))+(r.Length==18?" · "+L("Gambo Ø ","Shank Ø ")+r[16]+" mm":"");item.ImageKey=ToolType(r);item.SubItems.Add(r[0]+" · "+MaterialLabel(MaterialKey(r[1])));item.SubItems.Add(ToolTypeLabel(ToolType(r)));item.SubItems.Add(ToolHasGeometry(r)?r[13]:r[2]);item.SubItems.Add(r[3]);list.Items.Add(item);if(i==idx){item.Selected=true;item.Focused=true;}}
+      var item=new ListViewItem(i<builtInCount?"DEMO":ToolId(r)==0?"—":"T"+ToolId(r).ToString("D3"));item.Tag=i;item.ToolTipText=r[0]+" · "+MaterialLabel(MaterialKey(r[1]))+" · "+ToolTypeLabel(ToolType(r))+(r.Length==18?" · "+L("Gambo Ø ","Shank Ø ")+r[16]+" mm":"");item.ImageKey=ToolType(r);item.Group=list.Groups[ToolType(r)];item.SubItems.Add(r[0]+" · "+MaterialLabel(MaterialKey(r[1])));item.SubItems.Add(ToolTypeLabel(ToolType(r)));item.SubItems.Add(ToolHasGeometry(r)?r[13]:r[2]);item.SubItems.Add(r[3]);list.Items.Add(item);if(i==idx){item.Selected=true;item.Focused=true;}}
       list.EndUpdate();
     }finally{filling=false;}};
    list.SelectedIndexChanged+=(o,e)=>{if(!filling&&list.SelectedItems.Count==1)edit((int)list.SelectedItems[0].Tag,false);};search.TextChanged+=(o,e)=>populate(selected);
@@ -1564,7 +1575,7 @@ class Studio:Form {
  width=Field(L("Larghezza mm","Width mm"),80,1,1000,1);
  lockAspect=new CheckBox{Text=L("Mantieni proporzioni","Keep aspect ratio"),AutoSize=true,Checked=true,ForeColor=white};side.Controls.Add(lockAspect);
  engravingHeight=Field(L("Altezza testo/immagine mm","Text/image height mm"),40,1,1000,1);
- lockAspect.CheckedChanged+=(o,e)=>{engravingHeight.Parent.Visible=!lockAspect.Checked&&(operation.SelectedIndex==0||operation.SelectedIndex==1);InvalidateApproval();ResetPath();};engravingHeight.ValueChanged+=(o,e)=>InvalidateApproval();
+ lockAspect.CheckedChanged+=(o,e)=>{engravingHeight.Parent.Visible=!lockAspect.Checked&&(operation.SelectedIndex==0||operation.SelectedIndex==1);InvalidateApproval();ResetPath();};engravingHeight.ValueChanged+=(o,e)=>{InvalidateApproval();ResetPath();};
  spacing=Field(L("Passo righe mm","Line pitch mm"),0.25M,0.02M,5,2);threshold=Field(L("Soglia","Threshold"),150,1,254,0);SetupImageTrace();
  
  SelectBox(shape,L("Rettangolo","Rectangle"),L("Cerchio · larghezza = Ø","Circle · width = Ø"),L("Logo SVG / tracce","SVG logo / paths"));SelectBox(offset,L("Centro linea","Centerline"),L("Interno","Inside"),L("Esterno","Outside"));high=Field(L("Altezza mm","Height mm"),40,1,1000,1);
@@ -1588,8 +1599,8 @@ class Studio:Form {
  mid.Controls.Add(viewActions);
  
  var go=Btn("",()=>{if(operation.SelectedIndex==0)TextPath();else if(operation.SelectedIndex==1)ImagePath();else if(shape.SelectedIndex==2)LoadLogo();else Contour();},true);
- side.Controls.Add(go);side.Controls.SetChildIndex(go,2);side.Controls.SetChildIndex(pcb,3);
- SetupVector(mid);side.Controls.SetChildIndex(customFont,6); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();SyncWorkspace();words.Visible=fonts.Visible=customFont.Visible=i==0;width.Parent.Visible=i!=2;lockAspect.Visible=i==0||i==1;engravingHeight.Parent.Visible=(i==0||i==1)&&!lockAspect.Checked;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;TraceVisibility();
+ side.Controls.Add(go);side.Controls.SetChildIndex(go,side.Controls.GetChildIndex(cncOperation)+1);side.Controls.SetChildIndex(pcb,side.Controls.GetChildIndex(go)+1);
+ SetupVector(mid);side.Controls.SetChildIndex(customFont,side.Controls.GetChildIndex(fonts)+1); Action show=()=>{int i=operation.SelectedIndex;side.SuspendLayout();SyncWorkspace();words.Visible=fonts.Visible=customFont.Visible=i==0;width.Parent.Visible=i!=2;lockAspect.Visible=i==0||i==1;engravingHeight.Parent.Visible=(i==0||i==1)&&!lockAspect.Checked;strategy.Visible=i==0;loops.Visible=i==0&&strategy.SelectedIndex!=3;TraceVisibility();
  pcb.Visible=i==2;go.Visible=i!=2;go.Text=i==0?L("Genera testo","Generate text"):i==1?L("Carica immagine","Load image"):shape.SelectedIndex==2?L("Carica logo SVG","Load SVG logo"):L("Genera contorno","Generate contour");
  shape.Visible=offset.Visible=i==3;high.Parent.Visible=i==3&&shape.SelectedIndex==0;
  InvalidateApproval();ResetPath();side.ResumeLayout();};
@@ -1631,7 +1642,7 @@ class Studio:Form {
  void Draw(Graphics g){
  int w=canvas.Width,h=canvas.Height;g.Clear(ink);if(freePreviewXYZ&&pts.Count>=2){DrawFreeXYZ(g,w,h);return;}
  using(var grid=new Pen(navy)){for(int i=0;i<w;i+=28)g.DrawLine(grid,i,0,i,h);for(int j=0;j<h;j+=28)g.DrawLine(grid,0,j,w,j);}
- bool traceView=Tracing()&&traceMask!=null&&!freeRegen.Enabled;
+ bool traceView=Tracing()&&!traceImported&&traceMask!=null&&!freeRegen.Enabled;
  if((pts.Count<2&&freeCopperRings.Count==0&&!traceView)||w<60||h<60)return;
  double lx=pts.Count>=2?x0:Double.PositiveInfinity,rx=pts.Count>=2?x1:Double.NegativeInfinity,ly=pts.Count>=2?y0:Double.PositiveInfinity,ry=pts.Count>=2?y1:Double.NegativeInfinity;
  // A blocked isolation has no program: fit the diagnostic geometry, not distant G54.
@@ -1655,7 +1666,7 @@ class Studio:Form {
  using(var brush=new SolidBrush(white))g.DrawString(L("Rotella: zoom · trascina: sposta · doppio clic: adatta","Wheel: zoom · drag: pan · double-click: fit"),Font,brush,10,8);
  if(pts.Count>=2)using(var brush=new SolidBrush(PreviewCutColor()))g.DrawString(traceView?L("Tratteggiato: ricalco · linea: percorso","Dashed: trace · solid: toolpath"):freeCopperRings.Count>0?L("Verde: isolamento · non verifica collisioni","Green: isolation · not collision verification"):L("Verde: percorso calcolato · non verifica collisioni","Green: calculated path · not collision verification"),Font,brush,10,28);
  var zero=map(0,0);if(zero.X>=0&&zero.X<=w&&zero.Y>=48&&zero.Y<=h){using(var pen=new Pen(Color.DeepSkyBlue,2)){g.DrawEllipse(pen,zero.X-5,zero.Y-5,10,10);g.DrawLine(pen,zero.X-8,zero.Y,zero.X+8,zero.Y);g.DrawLine(pen,zero.X,zero.Y-8,zero.X,zero.Y+8);}g.DrawString("G54",Font,Brushes.DeepSkyBlue,Math.Max(0,Math.Min(w-46,zero.X+8)),Math.Max(48,Math.Min(h-22,zero.Y-18)));}
- if(pts.Count<2){using(var brush=new SolidBrush(Color.OrangeRed))g.DrawString(freeGapRings.Count>0?L("Rosso: passaggio insufficiente · esportazione bloccata","Red: insufficient clearance · export blocked"):L("Percorso bloccato · nessuna zona localizzata","Path blocked · no localized region"),Font,brush,10,28);return;}
+ if(pts.Count<2){if(traceView&&traceOutline!=null){g.DrawString(L("Importa vettori per iniziare la lavorazione","Import vectors to start machining"),Font,Brushes.White,10,28);return;}using(var brush=new SolidBrush(Color.OrangeRed))g.DrawString(freeGapRings.Count>0?L("Rosso: passaggio insufficiente · esportazione bloccata","Red: insufficient clearance · export blocked"):L("Percorso bloccato · nessuna zona localizzata","Path blocked · no localized region"),Font,brush,10,28);return;}
  double drawScale=k*previewCamera.Zoom;
  g.SmoothingMode=SmoothingMode.AntiAlias;
  if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,drawScale*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(PreviewCutColor(),1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
@@ -1713,7 +1724,7 @@ class Studio:Form {
  using(var g=Graphics.FromImage(b)){g.Clear(Color.White);g.DrawString(words.Text,font,Brushes.Black,4,4);}Raster(b);}}}
  void ImagePath(){string f=Pick("Image|*.png;*.jpg;*.jpeg;*.bmp");if(f==null)return;
   FreeAutoStop();InvalidateApproval();ResetPath();
-  try{imageSource=ImageTraceKernel.Load(f);FreeAutoStart(1);FreePreviewNow(true);}
+  try{imageSource=ImageTraceKernel.Load(f);traceImported=false;traceBackground.SelectedIndex=0;TraceVisibility();FreeAutoStart(1);FreePreviewNow(true);side.ScrollControlIntoView(traceImport);}
   catch(Exception ex){ResetPath();throw new FormatException(TraceError(ex.Message),ex);}
  }
  void Raster(Bitmap b){
@@ -1802,7 +1813,7 @@ Scegli una lavorazione e un profilo. Scegli il materiale: alluminio, plastica, l
 Per i contorni usa frese cilindriche. Origine nell’angolo inferiore sinistro della figura nominale. L’esterno usa anche coordinate negative. Cerchi approssimati con segmenti. Nessun ponte di tenuta. Il passo righe è indipendente dal diametro.
 
 01   TESTO E IMMAGINI
-Scegli un font installato o un’immagine PNG, JPEG o BMP. Il testo segue i bordi vettoriali del font. Seleziona sagome, fori o entrambi. Interno sposta la fresa nel pieno delle lettere, esterno nel vuoto, di mezzo diametro. La compensazione esterna può generare coordinate negative. I fori vengono prima delle sagome. Il riempimento a righe resta opzionale per il testo ed è usato per le immagini. La larghezza del testo vettoriale esclude i margini. Verifica gli spazi con Impronta fresa. Play mostra la sequenza, non il tempo reale. Cambia soglia o passo e rigenera. Salva prima di cambiare sorgente o lingua.
+Scegli un font installato o un’immagine PNG, JPEG o BMP. Il testo segue i bordi vettoriali del font. Seleziona sagome, fori o entrambi. Interno sposta la fresa nel pieno delle lettere, esterno nel vuoto, di mezzo diametro. La compensazione esterna può generare coordinate negative. I fori vengono prima delle sagome. Il riempimento a righe resta opzionale per il testo. Per le immagini regola soglia e filtro nella preparazione, poi Importa vettori; la vista lavorazione mostra solo il percorso selezionato. La larghezza del testo vettoriale esclude i margini. Verifica gli spazi con Impronta fresa. Play mostra la sequenza, non il tempo reale. Cambia soglia o passo e rigenera. Salva prima di cambiare sorgente o lingua.
 
 02   PCB
 Importa un solo strato di rame Gerber a polarità positiva, con coordinate firmate e modali. Lo zero viene normalizzato al bordo del rame più il margine, senza ridimensionare. Linee rette con aperture circolari e piazzole circolari o rettangolari; geometrie non supportate vengono rifiutate. La V-bit usa angolo, punta e profondità. Il percorso viene bloccato se i contorni si fondono o scompaiono. Controlla specchiatura e isolamento in KiCad.
@@ -1824,7 +1835,7 @@ Choose operation and profile. Choose the material: aluminum, plastic, softwood, 
 Use cylindrical cutters for contours. Origin at nominal lower left. Outside offsets use negative coordinates. Segmented circles. No tabs. Raster pitch is independent of diameter.
 
 01   TEXT AND IMAGES
-Choose an installed font or PNG, JPEG or BMP. Vector text follows font edges, holes first. Choose outer shapes, holes or both. Inside offsets into the solid letter and outside into the surrounding space by the tool radius. Outside can produce negative coordinates. Raster fill is optional for text and standard for images. Vector width excludes margins. Check spacing with Tool width. Play shows order, not actual speed. Change threshold or pitch and regenerate. Save before changing source or language.
+Choose an installed font or PNG, JPEG or BMP. Vector text follows font edges, holes first. Choose outer shapes, holes or both. Inside offsets into the solid letter and outside into the surrounding space by the tool radius. Outside can produce negative coordinates. Raster fill is optional for text. For images adjust thresholds and filter in preparation, then Import vectors; machining view shows only the selected toolpath. Vector width excludes margins. Check spacing with Tool width. Play shows order, not actual speed. Change threshold or pitch and regenerate. Save before changing source or language.
 
 02   PCB
 Single positive-polarity copper Gerber layer, signed and modal coordinates. Work zero uses nominal copper bounds without margin or scaling. Straight and multi-quadrant arc tracks, supported aperture macros and closed filled regions; unsupported geometry is rejected. V-bit uses angle, tip and depth. Paths are blocked if boundaries merge or disappear. Independently check mirroring and isolation in KiCad.
@@ -1906,21 +1917,21 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.workOrigin.SelectedIndex=0;app.FreeAutoExternal(new List<List<PointF>>{new List<PointF>{new PointF(1,2),new PointF(6,7)}});app.FreePreviewNow(true);Need(app.x1==6&&app.y1==7&&app.output.Contains("G1 X6 Y7"),"cached vector preview");
  app.depth.Value=.2M;app.FreePreviewNow(false);Need(app.x1==6&&app.output!=""&&!app.output.Contains("Z-"),"cached external geometry remains dry on parameter change");
  ImageTraceKernel.SelfTest();
- app.operation.SelectedIndex=1;app.imageMode.SelectedIndex=1;app.width.Value=40;app.diam.Value=1;app.lockAspect.Checked=true;
+ app.operation.SelectedIndex=1;app.width.Value=40;app.diam.Value=1;app.lockAspect.Checked=true;
  app.imageSource=new Bitmap(40,20,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
  using(var gg=Graphics.FromImage(app.imageSource)){gg.Clear(Color.White);gg.FillRectangle(Brushes.Black,5,3,20,14);gg.FillRectangle(Brushes.White,10,7,10,6);}
- app.FreeAutoStart(1);app.FreePreviewNow(true);Need(app.output!=""&&app.traceOutline.Count==2&&app.lastOriginWidth==40&&app.lastOriginHeight==20,"image vector trace nominal frame");
+ app.FreeAutoStart(1);app.TraceVisibility();app.FreePreviewNow(true);Need(app.output==""&&!app.save.Enabled&&app.traceMask!=null&&app.traceOutline.Count==2,"Trace preparation cannot export");app.ImportTrace();Need(app.traceImported&&app.traceMask==null&&app.output!=""&&app.traceOutline.Count==2&&app.lastOriginWidth==40&&app.lastOriginHeight==20,"image vector trace nominal frame");
  for(int oi=0;oi<7;oi++){app.workOrigin.SelectedIndex=oi;app.FreePreviewNow(true);var anchor=OriginFrame.Anchor(oi,40,20);Need(app.output.Contains("G54")&&Math.Abs(app.lastOriginWidth-40)<.001&&app.pts.Any(p=>Math.Abs(p.x-(5-anchor.X))<.002),"trace G54 nominal image");}
- app.traceHigh.Value=100;Need(app.output==""&&!app.save.Enabled,"trace edit invalidates export");
- app.FreePreviewNow(true);Need(app.save.Enabled&&!app.output.Contains("M3 S"),"trace dry run");
+ app.EditTrace();Need(app.output==""&&!app.save.Enabled&&app.traceMask!=null,"edit reopens artwork without export");app.traceHigh.Value=100;Need(app.output==""&&!app.save.Enabled,"trace edit invalidates export");
+ app.FreePreviewNow(true);Need(!app.save.Enabled,"Trace still requires explicit import");app.ImportTrace();Need(app.save.Enabled&&app.traceMask==null&&!app.output.Contains("M3 S"),"imported trace dry run only vectors");
  app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save("preview-trace-"+label+".png");}
  var traceSize=app.Size;app.Size=new Size(880,700);app.PerformLayout();Application.DoEvents();
- app.side.ScrollControlIntoView(app.traceInfo);Application.DoEvents();app.Refresh();
+ app.EditTrace();app.side.ScrollControlIntoView(app.traceInfo);Application.DoEvents();app.Refresh();
  using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save("preview-trace-controls-"+label+".png");}
- app.sideScroll.ScrollTo(0);app.Size=traceSize;app.PerformLayout();Application.DoEvents();
+ app.ImportTrace();app.sideScroll.ScrollTo(0);app.Size=traceSize;app.PerformLayout();Application.DoEvents();
  app.SelectRecord(app.builtInCount);app.depth.Value=.23M;app.step.Value=.1M;app.approved.Checked=true;app.cut.Checked=true;app.FreePreviewNow(true);
  Need(app.output.Contains("Z-0.1")&&app.output.Contains("Z-0.23")&&VerifyCycle(app.output,true,F((double)app.safe.Value),app.rpm.Value),"trace real cut verified spindle cycle and pass depths");
- app.cut.Checked=false;app.approved.Checked=false;app.imageMode.SelectedIndex=0;app.FreePreviewNow(true);Need(app.output!=""&&app.traceMask==null,"raster preserved");app.workOrigin.SelectedIndex=0;
+ app.cut.Checked=false;app.approved.Checked=false;app.traceFilter.SelectedIndex=1;app.FreePreviewNow(true);Need(app.output!=""&&app.traceMask==null&&app.traceImported,"filtered imported path without preparation overlay");app.workOrigin.SelectedIndex=0;
  app.FreeAutoStop();app.width.Value=80;
  app.operation.SelectedIndex=0;app.SelectRecord(app.builtInCount);app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.approved.Checked=true;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
  Need(app.output.Replace("\r\n","\n").Contains("G0 Z5\nM3 S10000\nG4 P10\n")&&app.output.Replace("\r\n","\n").EndsWith("G0 Z5\nM5\nM30\n"),"real spindle cycle");

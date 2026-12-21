@@ -44,7 +44,7 @@ Select a job and tool. Manage tools saves current values locally. XY feed is rou
 Scegli operazione e utensile. Imposta i dati della fresa per il materiale scelto e salva tramite Gestisci utensili. Profili locali in %LOCALAPPDATA%\MyMiniCNC\tools-v2.tsv (importazione dei profili v1 se la nuova libreria non esiste). I contorni esterni passano anche in coordinate negative. Nessun ponte di tenuta.
 ## 0.4 · Vector lettering / Incisione vettoriale
 
-Text now follows font outlines by default. Select all edges, outer shapes or holes, then choose on-line, inside or outside radius compensation. Open contours are not single-line font strokes. Raster fill remains optional for text. Images still use raster engraving. Play visualizes sequence only. Tool width is approximate. Feed time excludes rapids, Z and acceleration.
+Text now follows font outlines by default. Select all edges, outer shapes or holes, then choose on-line, inside or outside radius compensation. Open contours are not single-line font strokes. Raster fill remains optional for text. Images use a local vector preparation and explicit import stage, not image raster engraving. Machining shows only the selected toolpath; edit artwork to return to preparation. Play visualizes sequence only. Tool width is approximate. Feed time excludes rapids, Z and acceleration.
 
 Il testo segue i profili dei caratteri. Scegli tutti i bordi, le sole sagome o i soli fori. Interno sposta il percorso nel pieno della lettera, esterno nel vuoto. Controlla che il raggio non cancelli dettagli. Usa Play, Impronta fresa e Riepilogo prima di esportare. La prova a vuoto non sostituisce una verifica indipendente. Le immagini restano a righe.
 
