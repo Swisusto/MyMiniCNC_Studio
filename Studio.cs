@@ -1625,7 +1625,7 @@ class Studio:Form {
  if(traceView){
   var tl=map(-traceOrigin.X,traceHeight-traceOrigin.Y);var br=map(traceWidth-traceOrigin.X,-traceOrigin.Y);
   var dest=RectangleF.FromLTRB(tl.X,tl.Y,br.X,br.Y);
-  if(traceBackground.SelectedIndex!=2){g.FillRectangle(Brushes.White,dest);g.InterpolationMode=InterpolationMode.NearestNeighbor;g.DrawImage(traceBackground.SelectedIndex==0?traceMask:imageSource,dest);}
+  if(traceBackground.SelectedIndex!=2){g.FillRectangle(Brushes.White,dest);var oldInterpolation=g.InterpolationMode;var oldOffset=g.PixelOffsetMode;g.InterpolationMode=InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;var img=traceBackground.SelectedIndex==0?traceMask:imageSource;g.DrawImage(img,dest,new RectangleF(0,0,img.Width,img.Height),GraphicsUnit.Pixel);g.PixelOffsetMode=oldOffset;g.InterpolationMode=oldInterpolation;}
   using(var pen=new Pen(Color.FromArgb(120,132,151,179),1))g.DrawRectangle(pen,dest.X,dest.Y,dest.Width,dest.Height);
   if(traceOverlay.Checked&&traceOutline!=null){using(var pen=new Pen(Color.FromArgb(65,216,128),1.2f)){pen.DashStyle=DashStyle.Dash;foreach(var r in traceOutline)g.DrawLines(pen,r.Select(q=>map(q.X-traceOrigin.X,q.Y-traceOrigin.Y)).ToArray());}}
  }
@@ -1894,6 +1894,10 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.traceHigh.Value=100;Need(app.output==""&&!app.save.Enabled,"trace edit invalidates export");
  app.FreePreviewNow(true);Need(app.save.Enabled&&!app.output.Contains("M3 S"),"trace dry run");
  app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save("preview-trace-"+label+".png");}
+ var traceSize=app.Size;app.Size=new Size(880,700);app.PerformLayout();Application.DoEvents();
+ app.side.ScrollControlIntoView(app.traceInfo);Application.DoEvents();app.Refresh();
+ using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save("preview-trace-controls-"+label+".png");}
+ app.sideScroll.ScrollTo(0);app.Size=traceSize;app.PerformLayout();Application.DoEvents();
  app.SelectRecord(app.builtInCount);app.depth.Value=.23M;app.step.Value=.1M;app.approved.Checked=true;app.cut.Checked=true;app.FreePreviewNow(true);
  Need(app.output.Contains("Z-0.1")&&app.output.Contains("Z-0.23")&&VerifyCycle(app.output,true,F((double)app.safe.Value),app.rpm.Value),"trace real cut verified spindle cycle and pass depths");
  app.cut.Checked=false;app.approved.Checked=false;app.imageMode.SelectedIndex=0;app.FreePreviewNow(true);Need(app.output!=""&&app.traceMask==null,"raster preserved");app.workOrigin.SelectedIndex=0;
