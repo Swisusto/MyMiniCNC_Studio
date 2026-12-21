@@ -670,6 +670,12 @@ internal static class ImageTraceKernel {
    Check(Outline(Select(b,150,170,false,1),3,3,true).Count==1,"brightness interval");
    bool empty=false;try{Outline(Select(b,1,10,false,1),3,3,true);}catch(FormatException ex){empty=ex.Message=="TRACE_EMPTY";}Check(empty,"trace empty blocked");
   }
+  using(var nestedImage=new Bitmap(40,40,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
+   using(var g=Graphics.FromImage(nestedImage)){g.Clear(Color.White);g.FillRectangle(Brushes.Black,2,2,36,36);g.FillRectangle(Brushes.White,8,8,24,24);g.FillRectangle(Brushes.Black,15,15,10,10);}
+   var nr=Outline(Select(nestedImage,0,128,false,1),40,40,true);
+   var inside=Profile(nr,1,0,1);var outside=Profile(nr,2,0,1);
+   Check(nr.Count==3&&inside.Count==3&&outside.Count==3&&Profile(nr,0,1,1).Count==2&&Profile(nr,0,2,1).Count==1&&inside[0].Max(q=>q.X)<25,"Nested island stays independent, deepest contour first");
+  }
   // Real file decoder coverage: lossless alpha, opaque BMP and lossy JPEG.
   string folder=Path.Combine(Path.GetTempPath(),"mcnc-trace-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
   try{
@@ -1287,7 +1293,7 @@ class Studio:Form {
  var border=geom.GetWidenedPathGeometry(pen,.005,System.Windows.Media.ToleranceType.Absolute);
  var changed=System.Windows.Media.Geometry.Combine(geom,border,strategy.SelectedIndex==1?System.Windows.Media.GeometryCombineMode.Exclude:System.Windows.Media.GeometryCombineMode.Union,null,.005,System.Windows.Media.ToleranceType.Absolute);
  var result=Rings(changed);
- Need(result.Count==paths.Count&&result.Count>0,L("La compensazione cambia il numero di bordi. Riduci il diametro effettivo o ingrandisci la scritta.","Offset changes the number of contours. Try a smaller effective diameter or larger lettering."));
+ Need(result.Count==paths.Count&&result.Count>0&&FreeCamKernel.Topology(FreeCamKernel.Rings(changed))==FreeCamKernel.Topology(FreeCamKernel.Rings(geom)),L("La compensazione cambia sagome o fori. Riduci il diametro effettivo o ingrandisci la scritta.","Offset changes outlines or holes. Try a smaller effective diameter or larger lettering."));
  paths=result;}
  Need(paths.Count<=500 && paths.Sum(r=>r.Count)<100000,L("Troppi dettagli.","Too many details."));var ordered=paths.Select(p=>new{path=p,depth=paths.Count(q=>q!=p&&ContainsPoint(q,p[0]))}).OrderByDescending(a=>a.depth).ToList();
  var selected=ordered.Where(a=>loops.SelectedIndex==0||a.depth%2==loops.SelectedIndex-1).Select(a=>a.path).ToList();
