@@ -1,0 +1,40 @@
+name: Trace WIP Windows verification (no publication)
+on:
+  push:
+    branches: [cam-free-0514-trace-checkpoint]
+    paths: ['Studio.cs', '.github/workflows/trace-checkpoint.yml']
+permissions:
+  contents: read
+concurrency:
+  group: free-trace-checkpoint
+  cancel-in-progress: false
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile WIP only
+        shell: pwsh
+        run: |
+          ./build.cmd
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path MyMiniCNC-Studio.exe)) { throw 'Compile failed' }
+      - name: Run existing and trace regression tests
+        shell: pwsh
+        run: |
+          foreach ($language in @('it','en')) {
+            Remove-Item test-error.txt -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath '.\MyMiniCNC-Studio.exe' -ArgumentList @('--test',$language) -PassThru
+            if (!$p.WaitForExit(180000)) { $p.Kill(); throw "Test timeout: $language" }
+            if ($p.ExitCode -ne 0) { if (Test-Path test-error.txt) { Get-Content test-error.txt }; throw "Tests failed: $language" }
+            if (!(Test-Path "preview-trace-$language.png")) { throw "Missing trace screenshot: $language" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trace-checkpoint-diagnostics
+          path: |
+            preview-*.png
+            test-error.txt
+          if-no-files-found: ignore
+          retention-days: 7
