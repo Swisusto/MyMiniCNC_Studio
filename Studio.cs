@@ -599,6 +599,7 @@ internal static class ImageTraceKernel {
   using(var c=g.Open()){c.BeginFigure(new W.Point(ring[0].X,ring[0].Y),true,true);c.PolyLineTo(ring.Skip(1).Take(ring.Count-2).Select(q=>new W.Point(q.X,q.Y)).ToList(),true,false);}
   return g.GetOutlinedPathGeometry(.001,M.ToleranceType.Absolute);
  }
+ static bool InRing(List<PointF> ring,PointF p){bool inside=false;for(int i=1;i<ring.Count;i++){PointF a=ring[i-1],b=ring[i];if((a.Y>p.Y)!=(b.Y>p.Y)&&p.X<(b.X-a.X)*(p.Y-a.Y)/(b.Y-a.Y)+a.X)inside=!inside;}return inside;}
  static double Area(List<PointF> ring){double a=0;for(int i=1;i<ring.Count;i++)a+=(double)ring[i-1].X*ring[i].Y-(double)ring[i].X*ring[i-1].Y;return a/2;}
  static M.IntersectionDetail Relation(M.Geometry a,M.Geometry b){return a.FillContainsWithDetail(b,.001,M.ToleranceType.Absolute);}
  static double Turn(PointF a,PointF b,PointF c){return ((double)b.X-a.X)*((double)c.Y-a.Y)-((double)b.Y-a.Y)*((double)c.X-a.X);}
@@ -642,9 +643,10 @@ internal static class ImageTraceKernel {
     if(borders[i].Bounds.IntersectsWith(borders[j].Bounds))Check(Relation(borders[i],borders[j])==M.IntersectionDetail.Empty,"TRACE_OFFSET");Budget(sw);
    }
   }
-  // Void contours first, then material contours. Filtering never changes the
-  // mask or bypasses validation of unselected boundaries.
-  var selected=Enumerable.Range(0,paths.Count).Where(i=>filter==0||(filter==2)==holes[i]).OrderBy(i=>holes[i]?0:1).Select(i=>paths[i]).ToList();
+  // Deepest nested contours first. Filtering never changes the mask or
+  // bypasses validation of unselected boundaries.
+  var depth=new int[rings.Count];for(int i=0;i<rings.Count;i++)for(int j=0;j<rings.Count;j++)if(i!=j&&InRing(rings[j],rings[i][0]))depth[i]++;
+  var selected=Enumerable.Range(0,paths.Count).Where(i=>filter==0||(filter==2)==holes[i]).OrderByDescending(i=>depth[i]).ThenBy(i=>i).Select(i=>paths[i]).ToList();
   Check(selected.Count>0,"TRACE_EMPTY");return selected;
  }
  internal static void SelfTest(){
@@ -1892,7 +1894,9 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  app.traceHigh.Value=100;Need(app.output==""&&!app.save.Enabled,"trace edit invalidates export");
  app.FreePreviewNow(true);Need(app.save.Enabled&&!app.output.Contains("M3 S"),"trace dry run");
  app.Refresh();Application.DoEvents();using(var shot=new Bitmap(app.Width,app.Height)){app.DrawToBitmap(shot,new Rectangle(Point.Empty,app.Size));shot.Save("preview-trace-"+label+".png");}
- app.imageMode.SelectedIndex=0;app.FreePreviewNow(true);Need(app.output!=""&&app.traceMask==null,"raster preserved");app.workOrigin.SelectedIndex=0;
+ app.SelectRecord(app.builtInCount);app.depth.Value=.23M;app.step.Value=.1M;app.approved.Checked=true;app.cut.Checked=true;app.FreePreviewNow(true);
+ Need(app.output.Contains("Z-0.1")&&app.output.Contains("Z-0.23")&&VerifyCycle(app.output,true,F((double)app.safe.Value),app.rpm.Value),"trace real cut verified spindle cycle and pass depths");
+ app.cut.Checked=false;app.approved.Checked=false;app.imageMode.SelectedIndex=0;app.FreePreviewNow(true);Need(app.output!=""&&app.traceMask==null,"raster preserved");app.workOrigin.SelectedIndex=0;
  app.FreeAutoStop();app.width.Value=80;
  app.operation.SelectedIndex=0;app.SelectRecord(app.builtInCount);app.rpm.Value=10000;app.chip.Value=.02M;Need(app.feed.Value==400,"rate");app.depth.Value=.23M;app.approved.Checked=true;app.cut.Checked=true;app.TextPath();Need(app.output.Contains("Z-0.23"),"passes");Need(app.output.Contains("Z-0.1"),"cut");
  Need(app.output.Replace("\r\n","\n").Contains("G0 Z5\nM3 S10000\nG4 P10\n")&&app.output.Replace("\r\n","\n").EndsWith("G0 Z5\nM5\nM30\n"),"real spindle cycle");
