@@ -1,5 +1,5 @@
 #define AppName "MyMiniCNC Studio"
-#define AppVersion "0.5.13"
+#define AppVersion "0.5.14"
 [Setup]
 AppId={{706B52A4-285D-4F86-9BF8-0579D8F5CFF5}
 AppName={#AppName}
