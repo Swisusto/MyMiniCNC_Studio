@@ -1,0 +1,47 @@
+name: Publish verified FREE 0.5.14
+on:
+  push:
+    branches: [release-free-0514-public-beta]
+    paths: ['.github/workflows/publish-studio-0514.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    concurrency: studio-free-0514-release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm exact tested build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/runs/50729484085 --jq .conclusion)" = success
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/runs/50729484085 --jq .head_sha)" = 00b7580a98e784891f4c4a414b26ae67799e2571
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-0.5.14-windows
+          path: candidate
+          run-id: 50729484085
+          github-token: ${{ github.token }}
+      - name: Verify and publish exact user-downloadable files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd candidate
+          tr -d '\r' < SHA256SUMS.txt > verified.txt
+          sha256sum -c verified.txt
+          printf '%s\n' '22e40dd45051ec7f86178cdf0ca6e73848feeb4f369ed98e5ccebcea2db5c62f  MyMiniCNC-Studio-Setup.exe' '134b9013b8c771ea68a54eda689c2fce813dedefa11e871cd14a76b8df11e722  MyMiniCNC-Studio.zip' | sha256sum -c
+          rm verified.txt
+          cd ..
+          if gh release view v0.5.14 >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite'
+            exit 1
+          fi
+          gh release create v0.5.14 candidate/MyMiniCNC-Studio-Setup.exe candidate/MyMiniCNC-Studio.zip candidate/SHA256SUMS.txt --target 00b7580a98e784891f4c4a414b26ae67799e2571 --title 'MyMiniCNC Studio FREE 0.5.14 · Public beta' --notes-file RELEASE-0.5.14.md --prerelease
+          mkdir served
+          for f in MyMiniCNC-Studio-Setup.exe MyMiniCNC-Studio.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 4 --retry-all-errors --max-time 120 "https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.14/$f" -o "served/$f"
+            cmp "candidate/$f" "served/$f"
+          done
