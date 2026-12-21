@@ -99,3 +99,6 @@ Percorso valido verde, zone con passaggio insufficiente rosse, conferma di salva
 Ricalco vettoriale locale di PNG/JPEG/BMP ad alto contrasto, maschera/contorni, soglia inferiore e superiore, isole, profili e G54. I tratti spessi diventano bordi; non adatto alle foto. Nessuno smoothing geometrico o esportazione SVG.
 
 Local PNG/JPEG/BMP tracing for high-contrast artwork, mask/boundary preview, brightness interval, island filtering, profiles and G54. Thick strokes become boundaries; not intended for photographs. No geometric smoothing or SVG export.
+
+### Stock and holding setup
+Optional XY stock margins and declared rectangular fixture envelopes are screened conservatively against planned cutting and rapid moves. The diagram does not certify physical holding, holder clearance or initial machine position. Tool entries are grouped by geometry; unsupported geometries remain library-only.
