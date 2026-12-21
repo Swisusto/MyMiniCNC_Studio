@@ -1,4 +1,4 @@
-# MyMiniCNC Studio · Windows 0.5.13 public beta
+# MyMiniCNC Studio · Windows 0.5.14 candidate (not released)
 
 **Public Windows beta / Beta pubblica Windows.**
 
@@ -92,3 +92,10 @@ Rotatable XYZ with actual passes and Z levels; dashed target depths in dry run a
 
 ## 0.5.13 · Anteprima PCB / PCB preview
 Percorso valido verde, zone con passaggio insufficiente rosse, conferma di salvataggio semplificata. / Valid paths in green, insufficient-clearance areas in red, simplified save confirmation.
+
+
+## 0.5.14 candidate · Ricalco immagini / Image trace
+
+Ricalco vettoriale locale di PNG/JPEG/BMP ad alto contrasto, maschera/contorni, soglia inferiore e superiore, isole, profili e G54. I tratti spessi diventano bordi; non adatto alle foto. Nessuno smoothing geometrico o esportazione SVG in questo candidato. I link sopra restano quelli della 0.5.13 pubblica finché il rilascio congiunto non è verificato.
+
+Local PNG/JPEG/BMP tracing for high-contrast artwork, mask/boundary preview, brightness interval, island filtering, profiles and G54. Thick strokes become boundaries; not intended for photographs. No geometric smoothing or SVG export in this candidate. Download links above remain the verified 0.5.13 until joint release.
