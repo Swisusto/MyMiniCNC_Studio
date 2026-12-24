@@ -1,4 +1,15 @@
-# Candidate / Candidato FREE 0.5.16
-- IT: vista XYZ non specchiata e frecce G54 X+ (rosso), Y+ (verde), Z+ (blu; punto in vista dall’alto); origine nominale invariata. Fissaggi con altezza 0,00 mm ammessa; verifica conservativa del contatto invariata. Regolarizzazione del ricalco entro 0,90 pixel e massimo 0,50 mm, opzionale; contorni esatti se la topologia non è verificabile.
-- EN: unmirrored XYZ view and G54 axis arrows, unchanged nominal origin. Flush fixtures at 0.00 mm remain conservatively screened. Optional pixel boundary refinement, up to 0.90 source pixel and 0.50 mm, exact-boundary fallback if topology cannot be verified.
-- No physical test / nessun test al banco; this candidate is not a public release.
+# MyMiniCNC Studio FREE 0.5.16 — public beta
+
+## Italiano
+- Origine G54 con frecce X/Y/Z e vista XYZ corretta.
+- Ricalco vettoriale: regolarizzazione opzionale dei bordi a scalini con tolleranza limitata; i contorni originali sono conservati quando non è possibile semplificare in sicurezza.
+- Grezzo e fissaggi: posizione sul bordo e altezza sopra grezzo impostabile a 0,00 mm.
+- Pacchetti Windows verificati, conservando il flusso di prova a vuoto e il ciclo mandrino esistente.
+
+## English
+- Visible G54 X/Y/Z axes and corrected XYZ view.
+- Optional bounded vector-trace refinement, with conservative fallback to the original contour.
+- Stock and workholding: edge-relative placement and zero above-stock height.
+- Verified Windows packages; existing dry-run and spindle safety workflow retained.
+
+The preview and declared fixture checks do not constitute a complete collision simulation. Physical CNC testing is pending. SHA256 checksums are provided.
