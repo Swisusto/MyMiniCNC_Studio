@@ -29,3 +29,5 @@ jobs:
             source-dist/SHA256SUMS.txt
 
 # Retry with normalized metadata entry paths; exact same locked source bytes.
+
+# Retry with official OSGeo source cache mirror; SHA-256 unchanged.
