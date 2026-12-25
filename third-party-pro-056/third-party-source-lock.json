@@ -280,7 +280,8 @@
           "basename": "tiff-4.7.1.tar.gz",
           "sha256": "f698d94f3103da8ca7438d84e0344e453fe0ba3b7486e04c5bf7a9a3fabe9b69",
           "urls": [
-            "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz"
+            "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz",
+            "https://download-cache.osgeo.org/libtiff/tiff-4.7.1.tar.gz"
           ]
         }
       ],
