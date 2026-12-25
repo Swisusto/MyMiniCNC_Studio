@@ -27,3 +27,5 @@ jobs:
             source-dist/MyMiniCNC-PRO-0.5.6-third-party-sources.zip
             source-dist/MyMiniCNC-PRO-0.5.6-third-party-licenses.zip
             source-dist/SHA256SUMS.txt
+
+# Retry with normalized metadata entry paths; exact same locked source bytes.
