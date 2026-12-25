@@ -25,12 +25,14 @@ def write(root,rel,b):
     p=root.joinpath(*rel.parts);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
 def conda_metadata(data):
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        ns=[n for n in z.namelist() if n.startswith('info-') and n.endswith('.tar.zst')]
-        assert len(ns)==1
-        with z.open(ns[0]) as c,zstandard.ZstdDecompressor().stream_reader(c) as r,tarfile.open(fileobj=r,mode='r|') as t:
-            for m in t:
-                if m.isfile() and m.size<10_000_000 and m.name.startswith(('info/licenses/','info/recipe/','info/about.json','info/index.json')):
-                    yield m.name,t.extractfile(m).read()
+        ns=[n for n in z.namelist() if n.endswith('.tar.zst')]
+        assert len(ns)>=1
+        for n in ns:
+            with z.open(n) as c,zstandard.ZstdDecompressor().stream_reader(c) as r,tarfile.open(fileobj=r,mode='r|') as t:
+                for m in t:
+                    name=m.name.removeprefix('./')
+                    if m.isfile() and m.size<10_000_000 and name.startswith(('info/licenses/','info/recipe/','info/about.json','info/index.json')):
+                        yield name,t.extractfile(m).read()
 def tar_licenses(data, expected):
     with tarfile.open(fileobj=io.BytesIO(data),mode='r:*') as t:
         for m in t:
