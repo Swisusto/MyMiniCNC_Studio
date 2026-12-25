@@ -100,5 +100,5 @@ Ricalco vettoriale locale di PNG/JPEG/BMP ad alto contrasto, maschera/contorni, 
 
 Local PNG/JPEG/BMP tracing for high-contrast artwork, mask/boundary preview, brightness interval, island filtering, profiles and G54. Thick strokes become boundaries; not intended for photographs. No geometric smoothing or SVG export.
 
-### Stock and holding setup
-Optional XY stock margins and declared rectangular fixture envelopes are screened conservatively against planned cutting and rapid moves. The diagram does not certify physical holding, holder clearance or initial machine position. Tool entries are grouped by geometry; unsupported geometries remain library-only.
+### Stock setup
+Set optional XY stock margins without entering a fixture diagram. Any legacy declared envelopes retained by a project are still screened until explicitly cleared. The toolpath preview does not certify physical holding, holder clearance or initial machine position. Tool entries are grouped by geometry; unsupported geometries remain library-only.
