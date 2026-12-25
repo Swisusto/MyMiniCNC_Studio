@@ -1269,7 +1269,7 @@ class Studio:Form {
   }return icons;
  }
  void Manage(){ManageLibrary(this);}
- void ManageLibrary(IWin32Window owner){
+ void ManageLibrary(IWin32Window owner,Action<int> useSaved=null){
   using(var f=new Form{Text=L("Libreria frese e utensili","Cutter and tool library"),ClientSize=new Size(930,660),MinimumSize=new Size(780,600),StartPosition=FormStartPosition.CenterParent,BackColor=ink,ForeColor=white,Font=Font}){
    var header=new Label{Dock=DockStyle.Top,Height=50,Padding=new Padding(17,10,0,0),ForeColor=mint,Font=new Font(Font.FontFamily,15,FontStyle.Bold),Text=L("Libreria utensili  /  FREE + PRO","Tool library  /  FREE + PRO")};
    var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(12,7,0,0),BackColor=navy,WrapContents=false};
@@ -1358,7 +1358,8 @@ class Studio:Form {
    actions.Controls.Add(Btn(L("Duplica","Duplicate"),()=>{selected=-1;name.Text=name.Text+" "+L("copia","copy");idLabel.Text=L("Nuovo · ID automatico","New · automatic ID");},false));
    actions.Controls.Add(Btn(L("Elimina","Delete"),()=>{if(selected<builtInCount)return;if(MessageBox.Show(name.Text+"?",f.Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;int idx=selected;var old=records[idx];records.RemoveAt(idx);try{StoreRecords();}catch{records.Insert(idx,old);throw;}selected=1;RefreshTools(1);populate(1);edit(1,false);},false));
    actions.Controls.Add(Btn(L("Salva","Save"),()=>save(),true));
-   actions.Controls.Add(Btn(L("Salva e usa","Save and use"),()=>{save();f.Close();},true));
+   actions.Controls.Add(Btn(L("Salva e usa","Save and use"),()=>{int i=save();if(useSaved!=null)useSaved(i);f.Close();},true));
+   actions.Controls.Add(Btn(L("Usa utensile","Use tool"),()=>{if(selected<0||selected>=records.Count)return;int i=selected;if(useSaved!=null){if(i<builtInCount||!ToolHasGeometry(records[i])){MessageBox.Show(L("Salva prima un profilo personale con tipo e diametro.","Save a personal profile with type and diameter first."),f.Text);return;}useSaved(i);}else RefreshTools(i);f.Close();},false));
    actions.Controls.Add(Btn(L("Chiudi","Close"),()=>f.Close(),false));
    int initial=Math.Max(0,SelectedRecord());populate(initial);edit(initial,true);
    Exception uiError=null;
@@ -1765,7 +1766,7 @@ class Studio:Form {
   app.SetUpdateStatus(null,null,false,true);Need(app.updateStatus.Text=="","offline startup silent");
  }
  public Studio(bool english){
- en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.17   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
+ en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.18   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
  var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),()=>OpenWorkspaceArea(PcbWorkspace?0:1),true);
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
@@ -1842,14 +1843,14 @@ class Studio:Form {
   Func<Pt,PointF> to=p=>map(p.x,p.y,p.z);
   if(!stock.IsEmpty)freeHolding.Draw(g,stock,q=>map(q.X,q.Y,0),freeHoldingHit);
   using(var plane=new Pen(Color.FromArgb(110,132,151,179),1){DashStyle=DashStyle.Dash})g.DrawPolygon(plane,new[]{map(lx,ly,0),map(rx,ly,0),map(rx,ry,0),map(lx,ry,0)});
-  using(var planPen=new Pen(PreviewCutColor(),1.2f){DashStyle=DashStyle.Dot})foreach(var path in freePlannedDepths)if(path.Count>1)g.DrawLines(planPen,path.Select(to).ToArray());
+  using(var planPen=new Pen(PreviewCutColor(),1.6f))foreach(var path in freePlannedDepths)if(path.Count>1)g.DrawLines(planPen,path.Select(to).ToArray());
   using(var cutPen=new Pen(PreviewCutColor(),1.5f))using(var rapidPen=new Pen(Color.FromArgb(115,132,151,179),1){DashStyle=DashStyle.Dash})using(var zp=new Pen(Color.Orange,1.3f)){
-   for(int i=1;i<=seek.Value&&i<pts.Count;i++){var a=pts[i-1];var b=pts[i];if(b.rapid&&!rapids.Checked)continue;g.DrawLine(b.rapid||!cut.Checked&&output!=""?rapidPen:a.z!=b.z?zp:cutPen,to(a),to(b));}
+   for(int i=1;i<=seek.Value&&i<pts.Count;i++){var a=pts[i-1];var b=pts[i];if(freePlannedDepths.Count>0)continue;if(b.rapid&&!rapids.Checked)continue;g.DrawLine(b.rapid||!cut.Checked&&output!=""?rapidPen:a.z!=b.z?zp:cutPen,to(a),to(b));}
   }
   G54Axes.Draw(g,Font,map(0,0,0),map(1,0,0),map(0,1,0),map(0,0,1));
   using(var bg=new SolidBrush(ink))g.FillRectangle(bg,0,0,w,48);
-  using(var b=new SolidBrush(white)){g.DrawString(freePlannedDepths.Count>0?(freeCopperRings.Count>0?L("Verde tratteggiato: taglio teorico · grigio: prova a vuoto","Dotted green: planned cut · grey: dry run"):L("Verde tratteggiato: taglio teorico · grigio: programma a vuoto","Dotted green: planned cut · grey: actual dry run")):(freeCopperRings.Count>0?L("Verde: isolamento · ambra: Z · grigio: rapido","Green: isolation · amber: Z · grey: rapid"):L("Verde: percorso · ambra: movimento Z · grigio: rapido","Green: path · amber: Z motion · grey: rapid")),Font,b,10,8);
-  g.DrawString(L("Z minima programma: ","Program Z minimum: ")+F(pts.Skip(1).Min(p=>p.z))+" mm"+(freePlannedDepths.Count>0?L(" | Z obiettivo: "," | Target Z: ")+F(loZ)+" mm":""),Font,b,10,28);}
+  using(var b=new SolidBrush(white)){g.DrawString(freePlannedDepths.Count>0?(freeCopperRings.Count>0?L("Verde: percorso di isolamento alle quote previste","Green: isolation at planned depths"):L("Verde: percorso alle quote previste","Green: toolpath at planned depths")):(freeCopperRings.Count>0?L("Verde: isolamento · ambra: Z · grigio: rapido","Green: isolation · amber: Z · grey: rapid"):L("Verde: percorso · ambra: movimento Z · grigio: rapido","Green: path · amber: Z motion · grey: rapid")),Font,b,10,8);
+  g.DrawString(L("Z prevista: ","Planned Z: ")+F(freePlannedDepths.Count>0?loZ:pts.Skip(1).Min(p=>p.z))+" mm",Font,b,10,28);}
  }
  void Draw(Graphics g){
  int w=canvas.Width,h=canvas.Height;g.Clear(ink);if(freePreviewXYZ&&pts.Count>=2){DrawFreeXYZ(g,w,h);return;}
@@ -1887,7 +1888,7 @@ class Studio:Form {
  if(footprint.Checked&&output!=""){using(var pen=new Pen(Color.FromArgb(36,245,172,69),(float)Math.Min(2000,drawScale*FreeDrawWidth()))){pen.StartCap=pen.EndCap=LineCap.Round;for(int j=1;j<=seek.Value;j++)if(!pts[j].rapid)g.DrawLine(pen,to(pts[j-1]),to(pts[j]));}} using(var a=new Pen(PreviewCutColor(),1.5f))using(var b=new Pen(Color.FromArgb(115,132,151,179),1)){
  b.DashStyle=DashStyle.Dash;for(int i=1;i<=seek.Value;i++)if(!pts[i].rapid||rapids.Checked)g.DrawLine(pts[i].rapid?b:a,to(pts[i-1]),to(pts[i]));}
  Pt last=pts[seek.Value];PointF m=to(last);g.FillEllipse(Brushes.White,m.X-4,m.Y-4,8,8);
- stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino CNC","CUT · G54 · CNC spindle"):L("PROVA A VUOTO · G54","DRY RUN · G54"));}
+ stat.Text="XY   "+F(x1-x0)+" × "+F(y1-y0)+" mm      |      "+seek.Value+" / "+(pts.Count-1)+"     X "+F(last.x)+"   Y "+F(last.y)+"   Z "+F(last.z)+"\n"+(output==""?L("Anteprima del file · origine iniziale presunta a zero","File preview · assumes zero start"):cut.Checked?L("INCISIONE · G54 · mandrino CNC","CUT · G54 · CNC spindle"):L("PERCORSO CALCOLATO · G54 (export a vuoto)","TOOLPATH CALCULATED · G54 (dry-run export)"));}
  void Parse(string text){
  var list=new List<Pt>{new Pt(0,0,0,true)};bool mm=false,abs=false;int mode=-1,line=0;
  var rx=new Regex(@"^([A-Z])([-+]?(?:\d+(?:\.\d*)?|\.\d+))");
