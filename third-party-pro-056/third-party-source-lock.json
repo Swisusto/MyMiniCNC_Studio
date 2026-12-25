@@ -1,0 +1,510 @@
+{
+  "git_sources": [
+    {
+      "commit": "d69b064a3a604ebf245b1f3b14fb54c835a3a571",
+      "name": "OCP-7.9.3.1-config",
+      "repo": "https://github.com/CadQuery/OCP.git"
+    },
+    {
+      "commit": "648499040b66a769293edfa844ff170ff8046619",
+      "name": "OCP-build-system-7.9.3.1",
+      "repo": "https://github.com/CadQuery/ocp-build-system.git"
+    }
+  ],
+  "native_sources": [
+    {
+      "name": "OCCT-7.9.3.tar.gz",
+      "sha256": "5ecf094ec6b12d5413dfb851d8c3590c354058aee556e32e408bdfbf8c357d57",
+      "url": "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_9_3.tar.gz"
+    },
+    {
+      "name": "OCP-7.9.3.1-generated-Windows.zip",
+      "sha256": "290941ef2d34e7b10b7b6bde4577c5d5d0e703342f934c29a55660caaed8dd5b",
+      "url": "https://github.com/CadQuery/OCP/releases/download/7.9.3.1/OCP_src_stubs_Windows.zip"
+    }
+  ],
+  "packages": {
+    "win-64/freeimage-3.18.0-hf4481c9_24.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "b4008b027dbcd902ad79f5bf1ef23adf",
+          "name": "freeimage",
+          "original_file": "Library/bin/FreeImage.dll",
+          "original_sha256": "a84f688160d92efe25ee7864243347864f199f80a97e3fe58afdd026d77a07a0",
+          "wheel_sha256": "8a2a0912e29ab357f23a662b82594b93ffd0c18dd06833baf86c8fec3b10622b"
+        }
+      ],
+      "license": "GPL-2.0-or-later OR GPL-3.0-or-later OR FreeImage",
+      "sha256": "2ce0b1b16c8a902c701c2397efc3943230ebb380ade1691e2df61ea250a53534",
+      "sources": [
+        {
+          "basename": "FreeImage3180.zip",
+          "sha256": "f41379682f9ada94ea7b34fe86bf9ee00935a3147be41b6569c9605a53e438fd",
+          "urls": [
+            "https://downloads.sourceforge.net/freeimage/FreeImage3180.zip",
+            "https://downloads.sourceforge.net/project/freeimage/Source%20Distribution/3.18.0/FreeImage3180.zip",
+            "https://sourceforge.net/projects/freeimage/files/Source%20Distribution/3.18.0/FreeImage3180.zip/download"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/freeimage-3.18.0-hf4481c9_24.conda"
+    },
+    "win-64/freetype-2.12.1-hdaf720e_2.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "9e27b23ff92dac87da7f5196cc4e4385",
+          "name": "freetype",
+          "original_file": "Library/bin/freetype.dll",
+          "original_sha256": "f878121d560f43c398671bc1d0d7a61bf719fa7894eac5a1db665414bcd4096f",
+          "wheel_sha256": "c68f09e283aeff9dd29822aa8b75259e5781f388cf17e9310f58e483f7218ffb"
+        }
+      ],
+      "license": "GPL-2.0-only OR FTL",
+      "sha256": "2c53ee8879e05e149a9e525481d36adfd660a6abda26fd731376fa64ff03e728",
+      "sources": [
+        {
+          "basename": "freetype-2.12.1.tar.gz",
+          "sha256": "efe71fd4b8246f1b0b1b9bfca13cfff1c9ad85930340c27df469733bbb620938",
+          "urls": [
+            "https://download.savannah.gnu.org/releases/freetype/freetype-2.12.1.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/freetype-2.12.1-hdaf720e_2.conda"
+    },
+    "win-64/imath-3.2.2-h1608b31_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "6aa3462c2359981dac024b8ca3171481",
+          "name": "imath",
+          "original_file": "Library/bin/Imath.dll",
+          "original_sha256": "f2f504bcc0870ecff6e4f6f26ead22dc41e2827197ca0afa3a88d0dc86b200bc",
+          "wheel_sha256": "51cdcdf27c054dec7fd228443e79010e5c738fc359a503c6778f65a380d4c1bc"
+        }
+      ],
+      "license": "BSD-3-Clause",
+      "sha256": "2aa57a5ed668ab34cc061b61082e3cee893d2e45ebc33f9432d13f7f292a990e",
+      "sources": [
+        {
+          "basename": "v3.2.2.tar.gz",
+          "sha256": "b4275d83fb95521510e389b8d13af10298ed5bed1c8e13efd961d91b1105e462",
+          "urls": [
+            "https://github.com/AcademySoftwareFoundation/Imath/archive/v3.2.2.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/imath-3.2.2-h1608b31_0.conda"
+    },
+    "win-64/lcms2-2.18-hf2c6c5f_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "96c50db7e7a547d6be1264a6f970992c",
+          "name": "lcms2",
+          "original_file": "Library/bin/lcms2.dll",
+          "original_sha256": "96c50db7e7a547d6be1264a6f970992c89e6f5c102c11b7a1ff2410fe630a486",
+          "wheel_sha256": "96c50db7e7a547d6be1264a6f970992c89e6f5c102c11b7a1ff2410fe630a486"
+        }
+      ],
+      "license": "MIT",
+      "sha256": "7eeb18c5c86db146b62da66d9e8b0e753a52987f9134a494309588bbeceddf28",
+      "sources": [
+        {
+          "basename": "lcms2-2.18.tar.gz",
+          "sha256": "ee67be3566f459362c1ee094fde2c159d33fa0390aa4ed5f5af676f9e5004347",
+          "urls": [
+            "https://github.com/mm2/Little-CMS/releases/download/lcms2.18/lcms2-2.18.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/lcms2-2.18-hf2c6c5f_0.conda"
+    },
+    "win-64/lerc-4.0.0-h6470a55_1.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "fdeeb81059548cfdd7142c7fe9905975",
+          "name": "lerc",
+          "original_file": "Library/bin/Lerc.dll",
+          "original_sha256": "20a1654f3a98463e72bb7a1ddd202848d6c2329dfbf1486305267c35e576a686",
+          "wheel_sha256": "be060a026d6a60d9ada8544c47b1412117af12fd16b5901760c459336908a015"
+        }
+      ],
+      "license": "Apache-2.0",
+      "sha256": "868a3dff758cc676fa1286d3f36c3e0101cca56730f7be531ab84dc91ec58e9d",
+      "sources": [
+        {
+          "basename": "v4.0.0.tar.gz",
+          "sha256": "91431c2b16d0e3de6cbaea188603359f87caed08259a645fd5a3805784ee30a0",
+          "urls": [
+            "https://github.com/Esri/lerc/archive/v4.0.0.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/lerc-4.0.0-h6470a55_1.conda"
+    },
+    "win-64/libdeflate-1.25-h51727cc_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "0c8d7e40b4512d86969e2003a7d8bede",
+          "name": "deflate",
+          "original_file": "Library/bin/deflate.dll",
+          "original_sha256": "0c8d7e40b4512d86969e2003a7d8bede601cfb9bc0a2d2472056a08a769769d5",
+          "wheel_sha256": "0c8d7e40b4512d86969e2003a7d8bede601cfb9bc0a2d2472056a08a769769d5"
+        }
+      ],
+      "license": "MIT",
+      "sha256": "834e4881a18b690d5ec36f44852facd38e13afe599e369be62d29bd675f107ee",
+      "sources": [
+        {
+          "basename": "v1.25.tar.gz",
+          "sha256": "d11473c1ad4c57d874695e8026865e38b47116bbcb872bfc622ec8f37a86017d",
+          "urls": [
+            "https://github.com/ebiggers/libdeflate/archive/v1.25.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/libdeflate-1.25-h51727cc_0.conda"
+    },
+    "win-64/libjpeg-turbo-3.1.2-hfd05255_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "7947537302ab2a17fc34a1032d647e28",
+          "name": "jpeg8",
+          "original_file": "Library/bin/jpeg8.dll",
+          "original_sha256": "7947537302ab2a17fc34a1032d647e28c05e80c038436c0cc698e49aab7c3f35",
+          "wheel_sha256": "7947537302ab2a17fc34a1032d647e28c05e80c038436c0cc698e49aab7c3f35"
+        }
+      ],
+      "license": "IJG AND BSD-3-Clause AND Zlib",
+      "sha256": "795e2d4feb2f7fc4a2c6e921871575feb32b8082b5760726791f080d1e2c2597",
+      "sources": [
+        {
+          "basename": "3.1.2.tar.gz",
+          "sha256": "560f6338b547544c4f9721b18d8b87685d433ec78b3c644c70d77adad22c55e6",
+          "urls": [
+            "https://github.com/libjpeg-turbo/libjpeg-turbo/archive/3.1.2.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/libjpeg-turbo-3.1.2-hfd05255_0.conda"
+    },
+    "win-64/liblzma-5.8.2-hfd05255_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "c8bbdf05499afa44fd862484b4f98f28",
+          "name": "liblzma",
+          "original_file": "Library/bin/liblzma.dll",
+          "original_sha256": "c8bbdf05499afa44fd862484b4f98f2855792ff62ea05e10b7cdf3020f999e3b",
+          "wheel_sha256": "c8bbdf05499afa44fd862484b4f98f2855792ff62ea05e10b7cdf3020f999e3b"
+        }
+      ],
+      "license": "0BSD",
+      "sha256": "f25bf293f550c8ed2e0c7145eb404324611cfccff37660869d97abf526eb957c",
+      "sources": [
+        {
+          "basename": "xz-5.8.2.tar.gz",
+          "sha256": "ce09c50a5962786b83e5da389c90dd2c15ecd0980a258dd01f70f9e7ce58a8f1",
+          "urls": [
+            "https://github.com/tukaani-project/xz/releases/download/v5.8.2/xz-5.8.2.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/liblzma-5.8.2-hfd05255_0.conda"
+    },
+    "win-64/libpng-1.6.55-h7351971_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "d364e16553b7fe2b83c723fb7fc801af",
+          "name": "libpng16",
+          "original_file": "Library/bin/libpng16.dll",
+          "original_sha256": "5f13b5a06c70928ab8bfaf900e6875660de0f83f39844b49e511d44e22027764",
+          "wheel_sha256": "b09d2861503da7cb39b5fcbc477a62ec03f617048c50624ead7149dbdbea8b55"
+        }
+      ],
+      "license": "zlib-acknowledgement",
+      "sha256": "db23f281fa80597a0dc0445b18318346862602d7081ed76244df8cc4418d6d68",
+      "sources": [
+        {
+          "basename": "libpng-1.6.55.tar.gz",
+          "sha256": "4b0abab6d219e95690ebe4db7fc9aa95f4006c83baaa022373c0c8442271283d",
+          "urls": [
+            "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.55/libpng-1.6.55.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/libpng-1.6.55-h7351971_0.conda"
+    },
+    "win-64/libraw-0.21.5-h345c428_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "aee2391bb131687f627a374fafed8a7c",
+          "name": "raw",
+          "original_file": "Library/bin/raw.dll",
+          "original_sha256": "f6f86f952aa115f6e81a3dbc63c3d79f22e3b5d3ed56c3d61a6c9b5858c7e1a4",
+          "wheel_sha256": "c79b78d606f53729da4cc6c21cb6a837bd8f2c0b3bf854ec8464f3f608df0b78"
+        }
+      ],
+      "license": "LGPL-2.1-only",
+      "sha256": "e8deadcca9dc9371e36778638bb3b3869dc79576a3d2ddfc40b5d92efbf49dbc",
+      "sources": [
+        {
+          "basename": "0.21.5.tar.gz",
+          "sha256": "4b7f183a68f6e46e579e80ba32ab121687e75bd30a2e5566f34c36a6bcba1679",
+          "urls": [
+            "https://github.com/LibRaw/LibRaw/archive/0.21.5.tar.gz"
+          ]
+        },
+        {
+          "basename": "eb98e4325aef2ce85d2eb031c2ff18640ca616d3.tar.gz",
+          "sha256": "3cd218bf6d1254de86e27269541277fbfc5bae57a9002ce0b46fbe2a97088b43",
+          "urls": [
+            "https://github.com/LibRaw/LibRaw-cmake/archive/eb98e4325aef2ce85d2eb031c2ff18640ca616d3.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/libraw-0.21.5-h345c428_0.conda"
+    },
+    "win-64/libtiff-4.7.1-h8f73337_1.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "ecfe5ebb2703fae3a2a4ae68623ab1be",
+          "name": "tiff",
+          "original_file": "Library/bin/tiff.dll",
+          "original_sha256": "57ad7d27c81d140cfe9b16a6b1e75ce7fa360d613add138dcdc8a61ba0872459",
+          "wheel_sha256": "bf65bdd0d543bb845ba8efb26f163d6e85a910a8cdb3affbd52a4b373d7015b1"
+        }
+      ],
+      "license": "HPND",
+      "sha256": "f1b8cccaaeea38a28b9cd496694b2e3d372bb5be0e9377c9e3d14b330d1cba8a",
+      "sources": [
+        {
+          "basename": "tiff-4.7.1.tar.gz",
+          "sha256": "f698d94f3103da8ca7438d84e0344e453fe0ba3b7486e04c5bf7a9a3fabe9b69",
+          "urls": [
+            "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/libtiff-4.7.1-h8f73337_1.conda"
+    },
+    "win-64/libwebp-base-1.6.0-h4d5522a_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "c910eeed9d8f2bbf76ba6edf2e292ff7",
+          "name": "libsharpyuv",
+          "original_file": "Library/bin/libsharpyuv.dll",
+          "original_sha256": "c910eeed9d8f2bbf76ba6edf2e292ff7534a2674e2fb284a40514fe4e5f0a653",
+          "wheel_sha256": "c910eeed9d8f2bbf76ba6edf2e292ff7534a2674e2fb284a40514fe4e5f0a653"
+        },
+        {
+          "mangled_hash": "d04c2bb4fae02ef22f9f33389e8fa295",
+          "name": "libwebp",
+          "original_file": "Library/bin/libwebp.dll",
+          "original_sha256": "7a9b1bcc7e997e6a833850aa2811aecd9452a509490a15a1fb36a33ac4dde43f",
+          "wheel_sha256": "6ccb85825bff74d705ee5ac491a30a6555afb69d5e2ca8aec63e73c00929a3be"
+        },
+        {
+          "mangled_hash": "91ab52d47d455f8c682d0bb688b4702f",
+          "name": "libwebpmux",
+          "original_file": "Library/bin/libwebpmux.dll",
+          "original_sha256": "4a0f0761857badc95ed611e307a4891c8a56580a4b3c69e9814bf4a43f243b07",
+          "wheel_sha256": "13204ad8022e8022eaab8fba417de3208f5485ba474187ce5844ab3c076d00e5"
+        }
+      ],
+      "license": "BSD-3-Clause",
+      "sha256": "7b6316abfea1007e100922760e9b8c820d6fc19df3f42fb5aca684cfacb31843",
+      "sources": [
+        {
+          "basename": "libwebp-1.6.0.tar.gz",
+          "sha256": "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564",
+          "urls": [
+            "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/libwebp-base-1.6.0-h4d5522a_0.conda"
+    },
+    "win-64/libzlib-1.3.1-h2466b09_2.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "7d86de8659d728d0cc22615ea37248ca",
+          "name": "zlib",
+          "original_file": "zlib.dll",
+          "original_sha256": "7d86de8659d728d0cc22615ea37248ca83b24af64a9fc19ecc4548105308ee0a",
+          "wheel_sha256": "7d86de8659d728d0cc22615ea37248ca83b24af64a9fc19ecc4548105308ee0a"
+        }
+      ],
+      "license": "Zlib",
+      "sha256": "ba945c6493449bed0e6e29883c4943817f7c79cbff52b83360f7b341277c6402",
+      "sources": [
+        {
+          "basename": "zlib-1.3.1.tar.gz",
+          "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
+          "urls": [
+            "https://zlib.net/zlib-1.3.1.tar.gz",
+            "https://gnupg.org/ftp/gcrypt/zlib/zlib-1.3.1.tar.gz",
+            "https://zlib.net/fossils/zlib-1.3.1.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/libzlib-1.3.1-h2466b09_2.conda"
+    },
+    "win-64/openexr-3.4.4-h3840fac_1.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "ce205ade920512222c9ffea965e4b5d9",
+          "name": "iex",
+          "original_file": "Library/bin/Iex.dll",
+          "original_sha256": "555e57d291ab36380b73038947635fce722024bcb51273be30c3d05963223e8e",
+          "wheel_sha256": "1ac51bf5f43903a2aa53a9cdc1de85fed307dfa07d9eab7da264eacc4a42c960"
+        },
+        {
+          "mangled_hash": "2572388ab318687ae03ae820be9adce2",
+          "name": "ilmthread",
+          "original_file": "Library/bin/IlmThread.dll",
+          "original_sha256": "944a9b555d3a0322b4532e8706c81aeee7483c07c804d0d3903c0857d5b34745",
+          "wheel_sha256": "316d9caaefe6709396d3a71f6ba20434549b8acb16acb71bca205bb7885dcb8e"
+        },
+        {
+          "mangled_hash": "4a35dcfb34a3d6818db31f49f9be68ae",
+          "name": "openexr",
+          "original_file": "Library/bin/OpenEXR.dll",
+          "original_sha256": "a75acae1413eae46c078eacc259646d74cb769a1b9cdd32df784e521c4790417",
+          "wheel_sha256": "a170ffef7f66a9f1f2bf50ef67465c955662e88501a1cd17cea83acd53c76b25"
+        },
+        {
+          "mangled_hash": "9df4b931873cd88241b46197f414591d",
+          "name": "openexrcore",
+          "original_file": "Library/bin/OpenEXRCore.dll",
+          "original_sha256": "6d157a5933c3b2089fa7d867d7e8f00b69253e715ec26140c6a832e2086abe8e",
+          "wheel_sha256": "96a52790d846b41050401c0bbd2e74385512fc5d7fb744102fc3ed4e5c1eef2d"
+        }
+      ],
+      "license": "BSD-3-Clause",
+      "sha256": "61cf6266396d710e7e759ae6e148103f4db86c6cde5e9be1bc3445b6354408eb",
+      "sources": [
+        {
+          "basename": "v3.4.4.tar.gz",
+          "sha256": "7c663c3c41da9354b5af277bc2fd1d2360788050b4e0751a32bcd50e8abaef8f",
+          "urls": [
+            "https://github.com/AcademySoftwareFoundation/openexr/archive/v3.4.4.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/openexr-3.4.4-h3840fac_1.conda"
+    },
+    "win-64/openjpeg-2.5.4-h24db6dd_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "dd7b3f0358d7ae08a317a578586eb5c4",
+          "name": "openjp2",
+          "original_file": "Library/bin/openjp2.dll",
+          "original_sha256": "dd7b3f0358d7ae08a317a578586eb5c43fcf5234126ebbae0fac8431772cec26",
+          "wheel_sha256": "dd7b3f0358d7ae08a317a578586eb5c43fcf5234126ebbae0fac8431772cec26"
+        }
+      ],
+      "license": "BSD-2-Clause",
+      "sha256": "226c270a7e3644448954c47959c00a9bf7845f6d600c2a643db187118d028eee",
+      "sources": [
+        {
+          "basename": "v2.5.4.tar.gz",
+          "sha256": "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a",
+          "urls": [
+            "https://github.com/uclouvain/openjpeg/archive/v2.5.4.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/openjpeg-2.5.4-h24db6dd_0.conda"
+    },
+    "win-64/openjph-0.26.0-hf13a347_0.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "3dec3bff771e23054e8e5663afe32fc6",
+          "name": "openjph",
+          "original_file": "Library/bin/openjph.dll",
+          "original_sha256": "3dec3bff771e23054e8e5663afe32fc6f18c8eaf2a53f771952da9107b1a341c",
+          "wheel_sha256": "3dec3bff771e23054e8e5663afe32fc6f18c8eaf2a53f771952da9107b1a341c"
+        }
+      ],
+      "license": "BSD-2-Clause",
+      "sha256": "a494955ab56bbaaa004e887eec96af37ed2a1236e60cbbdcadd7467d2360c279",
+      "sources": [
+        {
+          "basename": "0.26.0.tar.gz",
+          "sha256": "359fa26e5c6becc64f7f9fa339600e00ca3164af7d988aa1fbf16d527347baf4",
+          "urls": [
+            "https://github.com/aous72/OpenJPH/archive/0.26.0.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/openjph-0.26.0-hf13a347_0.conda"
+    },
+    "win-64/vc14_runtime-14.44.35208-h818238b_34.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "8f141b4454fa78db34bc1f28c571b4da",
+          "name": "msvcp140",
+          "original_file": "msvcp140.dll",
+          "original_sha256": "8f141b4454fa78db34bc1f28c571b4da0e00cd2c43f7ad0e282f313036826aae",
+          "wheel_sha256": "8f141b4454fa78db34bc1f28c571b4da0e00cd2c43f7ad0e282f313036826aae"
+        }
+      ],
+      "license": "LicenseRef-MicrosoftVisualCpp2015-2022Runtime",
+      "microsoft_original_redist": {
+        "basename": "vc_redist.x64.exe",
+        "sha256": "d62841375b90782b1829483ac75695ccef680a8f13e7de569b992ef33c6cd14a",
+        "urls": [
+          "https://download.visualstudio.microsoft.com/download/pr/40b59c73-1480-4caf-ab5b-4886f176bf71/D62841375B90782B1829483AC75695CCEF680A8F13E7DE569B992EF33C6CD14A/vc_redist.x64.exe"
+        ]
+      },
+      "sha256": "02732f953292cce179de9b633e74928037fa3741eb5ef91c3f8bae4f761d32a5",
+      "sources": [],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/vc14_runtime-14.44.35208-h818238b_34.conda"
+    },
+    "win-64/vcomp14-14.44.35208-h818238b_34.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "e7e50211906ab1c6226a3133fda8d8c8",
+          "name": "vcomp140",
+          "original_file": "vcomp140.dll",
+          "original_sha256": "e7e50211906ab1c6226a3133fda8d8c8e35a23a8b6c6133c9606601604680b85",
+          "wheel_sha256": "e7e50211906ab1c6226a3133fda8d8c8e35a23a8b6c6133c9606601604680b85"
+        }
+      ],
+      "license": "LicenseRef-MicrosoftVisualCpp2015-2022Runtime",
+      "microsoft_original_redist": {
+        "basename": "vc_redist.x64.exe",
+        "sha256": "d62841375b90782b1829483ac75695ccef680a8f13e7de569b992ef33c6cd14a",
+        "urls": [
+          "https://download.visualstudio.microsoft.com/download/pr/40b59c73-1480-4caf-ab5b-4886f176bf71/D62841375B90782B1829483AC75695CCEF680A8F13E7DE569B992EF33C6CD14A/vc_redist.x64.exe"
+        ]
+      },
+      "sha256": "878d5d10318b119bd98ed3ed874bd467acbe21996e1d81597a1dbf8030ea0ce6",
+      "sources": [],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/vcomp14-14.44.35208-h818238b_34.conda"
+    },
+    "win-64/zstd-1.5.7-h534d264_6.conda": {
+      "dlls": [
+        {
+          "mangled_hash": "ca228f0f33b8296d6650b4694bb38ba9",
+          "name": "zstd",
+          "original_file": "Library/bin/zstd.dll",
+          "original_sha256": "ca228f0f33b8296d6650b4694bb38ba9ea8796c523b6b5e0682fcc05a5edab0a",
+          "wheel_sha256": "ca228f0f33b8296d6650b4694bb38ba9ea8796c523b6b5e0682fcc05a5edab0a"
+        }
+      ],
+      "license": "BSD-3-Clause",
+      "sha256": "368d8628424966fd8f9c8018326a9c779e06913dd39e646cf331226acc90e5b2",
+      "sources": [
+        {
+          "basename": "v1.5.7.tar.gz",
+          "sha256": "37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3",
+          "urls": [
+            "https://github.com/facebook/zstd/archive/v1.5.7.tar.gz"
+          ]
+        }
+      ],
+      "url": "https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda"
+    }
+  },
+  "wheel_sha256": "e5ed4caf7c2982ebd8175b35358d2b5fa1a1cf7557cb7a94e87d6a5a0f1e697e"
+}
