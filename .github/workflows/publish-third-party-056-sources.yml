@@ -1,0 +1,47 @@
+name: Publish verified third-party source materials (not a Studio release)
+on:
+  push:
+    branches: [third-party-056-source-candidate]
+    paths: ['.github/workflows/publish-third-party-056-sources.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: third-party-056-source
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm exact successful source-only gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/runs/51823645307 --jq .conclusion)" = success
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/runs/51823645307 --jq .head_sha)" = 6e9f2e554715c595b164d6b8bdd44766f547e774
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/artifacts/17863024571 --jq .digest)" = sha256:e8c07cfd842be25299a0260f1ef02c5e0dab37b27c85aa0b8f167d82e72d2bcd
+      - uses: actions/download-artifact@v4
+        with:
+          name: pro-056-verified-third-party-source-and-notices
+          path: sources
+          run-id: 51823645307
+          github-token: ${{ github.token }}
+      - name: Publish only corresponding open-source materials; do not change the latest software release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd sources
+          sha256sum -c SHA256SUMS.txt
+          printf '%s\n' 'eaba17c45f05f75bcb273aff9ea2d464cb6f09bc1a0f298001b7d6128cbf7e37  MyMiniCNC-PRO-0.5.6-third-party-sources.zip' '9b7305afbf5793903e6227cb7bc64dcdf38eb8a3e72400f1685622ceb54dc6d4  MyMiniCNC-PRO-0.5.6-third-party-licenses.zip' | sha256sum -c
+          cd ..
+          if gh release view pro-0.5.6-third-party-sources >/dev/null 2>&1; then echo 'Refusing overwrite'; exit 1; fi
+          gh release create pro-0.5.6-third-party-sources sources/MyMiniCNC-PRO-0.5.6-third-party-sources.zip sources/MyMiniCNC-PRO-0.5.6-third-party-licenses.zip sources/SHA256SUMS.txt --target 6e9f2e554715c595b164d6b8bdd44766f547e774 --title 'PRO 0.5.6 — third-party sources and licenses (not installer)' --notes 'Materiali dei componenti CAD di terze parti, non un aggiornamento di Studio. Nessun programma PRO o licenza incluso. / Corresponding public third-party STEP source materials and license notices only. No Studio software update, proprietary code or license included.' --latest=false
+          mkdir served
+          for f in MyMiniCNC-PRO-0.5.6-third-party-sources.zip MyMiniCNC-PRO-0.5.6-third-party-licenses.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 4 --retry-all-errors --max-time 180 "https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/pro-0.5.6-third-party-sources/$f" -o "served/$f"
+            cmp "sources/$f" "served/$f"
+          done
