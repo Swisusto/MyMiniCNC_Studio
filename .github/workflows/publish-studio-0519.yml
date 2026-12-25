@@ -1,0 +1,48 @@
+name: Publish verified FREE 0.5.19
+on:
+  push:
+    branches: [release-free-0519-public-beta]
+    paths: ['.github/workflows/publish-studio-0519.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    concurrency: studio-free-0519-release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm exact tested build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/runs/51844621860 --jq .conclusion)" = success
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/runs/51844621860 --jq .head_sha)" = 9363fa64501dffd8376f7736a8b20b15eba72c84
+          test "$(gh api repos/Swisusto/MyMiniCNC_Studio/actions/artifacts/17871540860 --jq .digest)" = sha256:09465e34d7e9cb420a278ee23f3b4ed3276eb445206950ee7bfba73d786fe530
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-0.5.19-windows
+          path: candidate
+          run-id: 51844621860
+          github-token: ${{ github.token }}
+      - name: Verify and publish exact user-downloadable files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd candidate
+          tr -d '\r' < SHA256SUMS.txt > verified.txt
+          sha256sum -c verified.txt
+          printf '%s\n' '7afab61ffa64bd23608936a47a50f112b1814e87330535774a0cebdea455abe4  MyMiniCNC-Studio-Setup.exe' 'aac93d62c55f4dd397dbe8cc7f36124e26b8a0f2e941f9724e9d93a24d028e20  MyMiniCNC-Studio.zip' | sha256sum -c
+          rm verified.txt
+          cd ..
+          if gh release view v0.5.19 >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite'
+            exit 1
+          fi
+          gh release create v0.5.19 candidate/MyMiniCNC-Studio-Setup.exe candidate/MyMiniCNC-Studio.zip candidate/SHA256SUMS.txt --target 5d397a3ddaf0d2b620fe17724b97ef2ee3d847d2 --title 'MyMiniCNC Studio FREE 0.5.19 · Public beta' --notes-file RELEASE-0.5.19.md --prerelease
+          mkdir served
+          for f in MyMiniCNC-Studio-Setup.exe MyMiniCNC-Studio.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 4 --retry-all-errors --max-time 120 "https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.19/$f" -o "served/$f"
+            cmp "candidate/$f" "served/$f"
+          done
