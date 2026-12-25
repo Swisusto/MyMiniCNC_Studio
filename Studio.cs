@@ -938,9 +938,57 @@ class Studio:Form {
  ComboBox operation=new NightBox(),tools=new NightBox(),materials=new NightBox(),shape=new NightBox(),offset=new NightBox();
  ComboBox workOrigin=new NightBox();double lastOriginWidth,lastOriginHeight,externalOriginWidth=-1,externalOriginHeight=-1;
  ComboBox cncOperation=new NightBox();Button workspaceButton;bool syncingWorkspace;bool PcbWorkspace{get{return operation.SelectedIndex==2;}}
- void SetWorkspace(bool pcb){int target=pcb?2:(cncOperation.SelectedIndex==1?1:cncOperation.SelectedIndex==2?3:0);operation.SelectedIndex=target;}
+ void SetWorkspace(bool pcb){int target=pcb?2:(cncOperation.SelectedIndex==1?1:cncOperation.SelectedIndex==2?3:0);operation.SelectedIndex=target;RevealBasicWorkspace(pcb?1:0);}
  void SyncWorkspace(){syncingWorkspace=true;try{operation.Visible=false;cncOperation.Visible=!PcbWorkspace;if(!PcbWorkspace){int i=operation.SelectedIndex==3?2:operation.SelectedIndex;cncOperation.SelectedIndex=Math.Max(0,Math.Min(2,i));}if(workspaceButton!=null)workspaceButton.Text=PcbWorkspace?L("Area PCB","PCB workspace"):L("Area CNC","CNC workspace");}finally{syncingWorkspace=false;}}
- void ChooseWorkspace(){using(var f=new Form{Text=L("Scegli lavorazione","Choose workspace"),Size=new Size(650,300),MinimumSize=new Size(570,270),StartPosition=FormStartPosition.CenterParent,BackColor=ink,ForeColor=white,Font=Font,AutoScaleMode=AutoScaleMode.Dpi}){var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=3,Padding=new Padding(16),BackColor=ink};grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.RowStyles.Add(new RowStyle(SizeType.Absolute,49));grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));grid.RowStyles.Add(new RowStyle(SizeType.Absolute,40));f.Controls.Add(grid);var title=new Label{Text=L("Cosa vuoi lavorare?","What do you want to mill?"),Font=new Font(Font.FontFamily,15,FontStyle.Bold),ForeColor=mint,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};grid.Controls.Add(title,0,0);grid.SetColumnSpan(title,2);Action<bool,string> add=(pcb,label)=>{var b=Btn(label,()=>{SetWorkspace(pcb);f.DialogResult=DialogResult.OK;f.Close();},true);b.AutoSize=false;b.Dock=DockStyle.Fill;b.Margin=new Padding(5);grid.Controls.Add(b,pcb?0:1,1);};add(true,L("PCB\nGerber / circuiti stampati","PCB\nGerber / circuit boards"));add(false,L("CNC\nTesto, immagini, contorni, STL PRO","CNC\nText, images, contours, STL PRO"));var note=new Label{Text=L("Libreria utensili condivisa • cambia area dalla barra superiore","Shared tool library • switch workspace from the top bar"),TextAlign=ContentAlignment.MiddleLeft,Dock=DockStyle.Fill};grid.Controls.Add(note,0,2);grid.SetColumnSpan(note,2);f.ShowDialog(this);}}
+ // Permanent area navigation. The shared FREE assembly contains no PRO engines.
+ // PRO installs a verified-license route and embeds its own dedicated areas.
+ Panel workspaceBasic,workspaceOverlay; TableLayoutPanel workspaceNav;
+ Button[] areaButtons=new Button[4]; Panel workspaceLock;
+ int currentArea=0; Func<int,bool> workspaceRoute; Func<bool> workspaceEntitled;
+ Action workspaceActivate;
+ TableLayoutPanel BuildWorkspaceNavigation(){
+  var bar=new TableLayoutPanel{Dock=DockStyle.Top,Height=46,ColumnCount=4,RowCount=1,Padding=new Padding(8,3,8,3),BackColor=navy,Margin=new Padding(0)};
+  for(int i=0;i<4;i++){bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));int area=i;var button=Btn("",()=>OpenWorkspaceArea(area),false);button.AutoSize=false;button.Dock=DockStyle.Fill;button.Margin=new Padding(3);button.Font=new Font(Font.FontFamily,10,FontStyle.Bold);areaButtons[i]=button;bar.Controls.Add(button,i,0);}
+  workspaceNav=bar;RefreshWorkspaceNavigation();return bar;
+ }
+ void RefreshWorkspaceNavigation(){
+  if(workspaceNav==null)return;bool active=workspaceEntitled!=null&&workspaceEntitled();
+  var names=new[]{"CNC 2D","PCB",active?L("STEP · Meccanica","STEP · Mechanical"):"🔒 STEP",active?L("STL · Rilievo","STL · Relief"):"🔒 STL"};
+  for(int i=0;i<4;i++){var b=areaButtons[i];if(b==null)continue;b.Text=names[i];b.AccessibleName=i>=2&&!active?names[i]+L(" · Richiede PRO"," · Requires PRO"):names[i];b.BackColor=currentArea==i?mint:Color.FromArgb(37,50,74);b.ForeColor=currentArea==i?ink:white;}
+ }
+ void OpenWorkspaceArea(int area){
+  Need(area>=0&&area<4,"Workspace");
+  if(workspaceRoute!=null&&workspaceRoute(area))return;
+  if(area<2){SetWorkspace(area==1);return;}
+  ShowLockedWorkspace(area);
+ }
+ void PauseSharedWorkspace(){
+  if(save==null)return;freeRegen.Stop();InvalidateApproval();ResetPath();freeRegen.Stop();
+ }
+ void RevealBasicWorkspace(int area){
+  if(workspaceBasic==null)return;
+  if(workspaceOverlay.Visible)PauseSharedWorkspace();
+  // Hide a retained PRO control; never dispose it on navigation.
+  foreach(Control c in workspaceOverlay.Controls)c.Visible=false;
+  workspaceOverlay.Visible=false;workspaceBasic.Visible=true;currentArea=area;RefreshWorkspaceNavigation();
+ }
+ void RevealWorkspace(Control control,int area){
+  Need(workspaceBasic!=null&&workspaceOverlay!=null&&control!=null,"Workspace host");
+  PauseSharedWorkspace();workspaceBasic.Visible=false;
+  foreach(Control c in workspaceOverlay.Controls)c.Visible=false;
+  if(!workspaceOverlay.Controls.Contains(control)){var form=control as Form;if(form!=null){Need(!form.TopLevel,"Embedded workspace required");}control.Dock=DockStyle.Fill;workspaceOverlay.Controls.Add(control);}
+  workspaceOverlay.Visible=true;control.BringToFront();control.Visible=true;currentArea=area;RefreshWorkspaceNavigation();
+ }
+ void ShowLockedWorkspace(int area){
+  if(workspaceLock!=null){workspaceOverlay.Controls.Remove(workspaceLock);workspaceLock.Dispose();}
+  workspaceLock=new Panel{BackColor=ink,Dock=DockStyle.Fill,Padding=new Padding(24)};
+  var card=new FlowLayoutPanel{BackColor=navy,Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(22)};
+  var title=new Label{Text=area==2?L("STEP · Meccanica","STEP · Mechanical"):L("STL · Rilievo 3D","STL · 3D relief"),AutoSize=true,ForeColor=mint,Font=new Font(Font.FontFamily,18,FontStyle.Bold)};
+  var description=new Label{Text=L("Funzione PRO. Le aree CNC 2D e PCB base restano gratuite.","PRO feature. CNC 2D and basic PCB remain free."),AutoSize=true,ForeColor=white,MaximumSize=new Size(650,0),Margin=new Padding(3,10,3,10)};
+  card.Controls.Add(title);card.Controls.Add(description);card.Controls.Add(Btn(L("Acquista / attiva PRO · €4,90","Buy / activate PRO · €4.90"),()=>{if(workspaceActivate!=null)workspaceActivate();else Process.Start("https://myminicnc.it/studio-pro"+(en?"-en":"")+".php");},true));
+  workspaceLock.Controls.Add(card);RevealWorkspace(workspaceLock,area);
+ }
+
  List<int> toolRows=new List<int>();List<string> materialKeys=new List<string>();bool syncing;int builtInCount;
  CheckBox approved=new CheckBox();Label profileStatus;
  NumericUpDown rpm,teeth,chip,step,high;
@@ -1718,7 +1766,7 @@ class Studio:Form {
  }
  public Studio(bool english){
  en=english;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="MyMiniCNC Studio FREE   /   0.5.16   •   Windows";Font=new Font("Segoe UI",10);MinimumSize=new Size(880,600);Size=new Size(1200,820);StartPosition=FormStartPosition.CenterScreen;BackColor=ink;ForeColor=white;
- var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),ChooseWorkspace,true);top.Controls.Add(workspaceButton);
+ var top=new FlowLayoutPanel{Dock=DockStyle.Fill,BackColor=navy,Padding=new Padding(9,3,0,0),AutoScroll=false,WrapContents=true};headerCommands=top;workspaceButton=Btn(L("Area CNC","CNC workspace"),()=>OpenWorkspaceArea(PcbWorkspace?0:1),true);
  var brand=new Label{Text="MyMiniCNC Studio FREE",Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=mint,Width=272,Dock=DockStyle.Left,Padding=new Padding(12,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
  top.Controls.Add(Btn(L("Apri G-code","Open G-code"),OpenCode,false));top.Controls.Add(Btn(L("Calcolatore","Calculator"),Calc,false));top.Controls.Add(Btn(L("Aiuto e progetto","Help & project"),HelpDesk,false));
  top.Controls.Add(Btn(L("Primi passi","Getting started"),ShowWizard,false));
@@ -1774,12 +1822,12 @@ class Studio:Form {
  support.Controls.Add(Btn(L("Dona al progetto · PayPal","Donate · PayPal"),()=>Process.Start("https://myminicnc.it/dona.php"),true));
  support.Controls.Add(Btn(L("Acquista i file STL · Cults3D","Buy STL files · Cults3D"),()=>Process.Start("https://cults3d.com/it/modello-3d/strumento/heavy-duty-mini-cnc-router-zero-backlash-esp32-tb6600-powered-3d-printed"),false));
  support.Controls.Add(Btn(L("Tutorial","Tutorial"),()=>Process.Start("https://myminicnc.it/studio-guide"+(en?"-en":"")+".php"),false));
- var headerBar=new Panel{Dock=DockStyle.Top,Height=105,BackColor=navy};
- var titleBar=new Panel{Dock=DockStyle.Top,Height=50,BackColor=navy};titleBar.Controls.Add(brand);titleBar.Controls.Add(CreateUpdateControls());headerBar.Controls.Add(top);headerBar.Controls.Add(titleBar);
- Action fitHeader=()=>{int used=top.Padding.Horizontal;foreach(Control c in top.Controls)used+=Math.Max(c.Width,c.GetPreferredSize(Size.Empty).Width)+c.Margin.Horizontal;int h=used>headerBar.ClientSize.Width?151:105;if(headerBar.Height!=h)headerBar.Height=h;};
+ var headerBar=new Panel{Dock=DockStyle.Top,Height=151,BackColor=navy};
+ var titleBar=new Panel{Dock=DockStyle.Top,Height=50,BackColor=navy};titleBar.Controls.Add(brand);titleBar.Controls.Add(CreateUpdateControls());headerBar.Controls.Add(top);headerBar.Controls.Add(BuildWorkspaceNavigation());headerBar.Controls.Add(titleBar);
+ Action fitHeader=()=>{int available=Math.Max(200,headerBar.ClientSize.Width-top.Padding.Horizontal),used=0,rowHeight=0,total=top.Padding.Vertical;foreach(Control c in top.Controls){var preferred=c.GetPreferredSize(Size.Empty);int w=Math.Max(c.Width,preferred.Width)+c.Margin.Horizontal,hc=Math.Max(c.Height,preferred.Height)+c.Margin.Vertical;if(used>0&&used+w>available){total+=rowHeight;used=0;rowHeight=0;}used+=w;rowHeight=Math.Max(rowHeight,hc);}total+=rowHeight;int h=96+Math.Max(55,total+8);if(headerBar.Height!=h)headerBar.Height=h;};
  headerBar.ClientSizeChanged+=(o,e)=>fitHeader();top.Layout+=(o,e)=>fitHeader();
- Controls.Add(mid);Controls.Add(sideHost);Controls.Add(CreateUpdateBanner());Controls.Add(headerBar);Controls.Add(support);FreeGeometryUI();ResetPath();TextPath();
- Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);if(!testing)BeginInvoke((Action)(()=>{try{ChooseWorkspace();}catch(Exception ex){MessageBox.Show(ex.Message,Text);}}));};}
+ workspaceBasic=new Panel{Dock=DockStyle.Fill,BackColor=ink};workspaceBasic.Controls.Add(mid);workspaceBasic.Controls.Add(sideHost);workspaceOverlay=new Panel{Dock=DockStyle.Fill,BackColor=ink,Visible=false};var workHost=new Panel{Dock=DockStyle.Fill,BackColor=ink};workHost.Controls.Add(workspaceBasic);workHost.Controls.Add(workspaceOverlay);Controls.Add(workHost);Controls.Add(CreateUpdateBanner());Controls.Add(headerBar);Controls.Add(support);FreeGeometryUI();ResetPath();TextPath();RefreshWorkspaceNavigation();
+ Shown+=(o,e)=>{if(!testing&&AutoCheckEnabled(UpdatePreference))CheckUpdates(false);};}
  // The XYZ camera is strictly view-only. A dry-run file remains at safe Z;
  // the optional dashed projection represents the proposed depth series only.
  Color PreviewCutColor(){return Color.FromArgb(65,216,128);}
@@ -2035,7 +2083,8 @@ Dry run first at clearance height. G54, Z0 on stock surface. Lower left frame or
  wiz.MovePage(1);Need(wiz.Page==2,"wizard review");wiz.Refresh();Application.DoEvents();
  using(var shot=new Bitmap(wiz.Width,wiz.Height)){wiz.DrawToBitmap(shot,new Rectangle(Point.Empty,wiz.Size));shot.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"wizard-3-"+label+".png"));}
  wiz.MovePage(-1);Need(wiz.Page==1,"wizard back");wiz.Close();}
- app.SetWorkspace(true);Need(app.PcbWorkspace&&app.workspaceButton.Text==app.L("Area PCB","PCB workspace"),"PCB workspace selection");app.SetWorkspace(false);Need(!app.PcbWorkspace&&app.workspaceButton.Text==app.L("Area CNC","CNC workspace"),"CNC workspace selection");
+ app.SetWorkspace(true);Need(app.PcbWorkspace&&app.currentArea==1&&app.workspaceButton.Text==app.L("Area PCB","PCB workspace"),"PCB workspace selection");app.SetWorkspace(false);Need(!app.PcbWorkspace&&app.currentArea==0&&app.workspaceButton.Text==app.L("Area CNC","CNC workspace"),"CNC workspace selection");
+ if(!IsProEdition){app.Show();Application.DoEvents();app.areaButtons[2].PerformClick();Need(app.currentArea==2&&app.workspaceOverlay.Visible&&!app.workspaceBasic.Visible&&app.areaButtons[2].Text.Contains("STEP"),"FREE STEP inline lock and permanent navigation");app.areaButtons[3].PerformClick();Need(app.currentArea==3&&app.workspaceOverlay.Visible,"FREE STL inline lock");app.areaButtons[1].PerformClick();Need(app.currentArea==1&&app.PcbWorkspace&&app.workspaceBasic.Visible&&!app.workspaceOverlay.Visible,"FREE PCB still accessible");app.areaButtons[0].PerformClick();Need(app.currentArea==0&&!app.PcbWorkspace,"FREE CNC return");app.Hide();app.TextPath();}
  for(int i=0;i<4;i++){app.ApplyWizard(i,i==2?0:1,true);Need(app.operation.SelectedIndex==i&&!app.cut.Checked&&app.output.Contains("G0 Z")&&!app.output.Contains("Z-")&&app.pts.Count>1,"wizard dry demo "+i);}
  app.ApplyWizard(3,1,false);Need(app.output==""&&!app.save.Enabled&&!app.cut.Checked,"wizard blank");
  app.materials.SelectedIndex=app.materialKeys.IndexOf("Aluminum");Need(MaterialKey(app.records[app.SelectedRecord()][1])=="Aluminum"&&app.feed.Value>0&&!app.cut.Enabled,"aluminum");
