@@ -1,0 +1,95 @@
+name: FREE 0.5.19 candidate (no publication)
+on:
+  push:
+    branches: [cam-simple-0519-candidate]
+    paths:
+      - '.github/workflows/free-0519-verified-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: studio-0519-candidate
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5d397a3ddaf0d2b620fe17724b97ef2ee3d847d2
+      - name: Compile app
+        shell: pwsh
+        run: |
+          ./build.cmd
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          if (!(Test-Path MyMiniCNC-Studio.exe)) { throw 'Missing executable' }
+          if ((Get-Item MyMiniCNC-Studio.exe).VersionInfo.FileVersion -ne '0.5.19.0') { throw 'Incorrect version' }
+      - name: Test CAM, wizard, materials and screenshots in both languages
+        shell: pwsh
+        run: |
+          foreach ($language in @('it','en')) {
+            Remove-Item test-error.txt -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath '.\MyMiniCNC-Studio.exe' -ArgumentList @('--test',$language) -PassThru
+            if (!$p.WaitForExit(300000)) { $p.Kill(); throw "Test timeout: $language" }
+            if ($p.ExitCode -ne 0) { if (Test-Path test-error.txt) { Get-Content test-error.txt }; throw "Tests failed: $language" }
+            foreach ($name in @("wizard-1-$language.png","wizard-2-$language.png","wizard-3-$language.png","preview-$language.png","updates-$language.png","tool-library-$language.png")) {
+              if (!(Test-Path $name) -or (Get-Item $name).Length -lt 1000) { throw "Missing screenshot: $name" }
+            }
+          }
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' } }
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Test per-user installation and removal
+        shell: pwsh
+        run: |
+          $setup = Resolve-Path 'dist\MyMiniCNC-Studio-Setup.exe'
+          $target = Join-Path $env:RUNNER_TEMP 'Studio Install Test'
+          $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=italian',("/DIR=`"$target`"")) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installation failed: $($p.ExitCode)" }
+          $exe = Join-Path $target 'MyMiniCNC-Studio.exe'
+          if (!(Test-Path $exe) -or ((Get-FileHash $exe).Hash -ne (Get-FileHash MyMiniCNC-Studio.exe).Hash)) { throw 'Installed binary mismatch' }
+          $un = Join-Path $target 'unins000.exe'
+          $p = Start-Process -FilePath $un -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Uninstall failed' }
+      - name: Verify upgrade from the previous public installer
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.18/MyMiniCNC-Studio-Setup.exe' -OutFile old-setup.exe
+          Invoke-WebRequest 'https://github.com/Swisusto/MyMiniCNC_Studio/releases/download/v0.5.18/SHA256SUMS.txt' -OutFile old-checksums.txt
+          $line = Get-Content old-checksums.txt | Where-Object { $_ -match 'MyMiniCNC-Studio-Setup\.exe$' } | Select-Object -First 1
+          if (!$line -or ($line -split '\s+')[0].ToLower() -ne (Get-FileHash old-setup.exe -Algorithm SHA256).Hash.ToLower() -or (Get-FileHash old-setup.exe -Algorithm SHA256).Hash.ToLower() -ne '91c9618a6794124e9aefd58010f917a439bc49ca894efeda68dc97ead517c831') { throw 'Previous installer checksum mismatch' }
+          $dir = Join-Path $env:RUNNER_TEMP 'Studio Upgrade Test'
+          $p = Start-Process -FilePath (Resolve-Path 'old-setup.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=italian',('/DIR="' + $dir + '"')) -Wait -PassThru
+          $exe = Join-Path $dir 'MyMiniCNC-Studio.exe'
+          if ($p.ExitCode -ne 0 -or (Get-Item $exe).VersionInfo.FileVersion -ne '0.5.18.0') { throw 'Prior FREE version not installed' }
+          $data = Join-Path $env:LOCALAPPDATA 'MyMiniCNC'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $sentinel = Join-Path $data 'tools-v3.tsv'
+          Set-Content -NoNewline -Encoding ascii $sentinel 'installer preservation test only'
+          $oldHash = (Get-FileHash $sentinel).Hash
+          $p = Start-Process -FilePath (Resolve-Path 'dist\MyMiniCNC-Studio-Setup.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=italian',('/DIR="' + $dir + '"')) -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Get-Item $exe).VersionInfo.FileVersion -ne '0.5.19.0' -or (Get-FileHash $sentinel).Hash -ne $oldHash) { throw 'Upgrade version or data preservation failed' }
+          if (!(Test-Path $exe) -or ((Get-FileHash $exe).Hash -ne (Get-FileHash MyMiniCNC-Studio.exe).Hash)) { throw 'Upgrade binary mismatch' }
+          $p = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Upgrade uninstall failed' }
+      - name: Create portable package and checksums
+        shell: pwsh
+        run: |
+          Compress-Archive -Path MyMiniCNC-Studio.exe,LICENSE,README.md -DestinationPath dist/MyMiniCNC-Studio.zip
+          Get-ChildItem dist -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          Copy-Item *.png evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-0.5.19-windows
+          path: dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-0.5.19-windows-evidence
+          path: evidence/*
